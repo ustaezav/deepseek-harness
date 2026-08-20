@@ -150,6 +150,28 @@ describe('conversation slot inject API', () => {
     await b.runtime.dispose()
   })
 
+  it('reads the optional prose mode per call, so composing the provider in or out takes effect live', async () => {
+    const b = await bench()
+    const { injected } = b.chatViewApi(ROOT)
+    expect(injected.roleplayProse()).toBe(false)
+    b.runtime.provide('chatProseMode', { variant: 'roleplay', appliesTo: () => true })
+    expect(injected.roleplayProse()).toBe(true)
+    await b.runtime.dispose()
+  })
+
+  it('asks the prose mode about this view\'s own session, so an unclaimed one stays plain', async () => {
+    const b = await bench()
+    const { injected } = b.chatViewApi(ROOT)
+    const asked: string[] = []
+    b.runtime.provide('chatProseMode', {
+      variant: 'roleplay',
+      appliesTo: (sessionId: string) => { asked.push(sessionId); return false },
+    })
+    expect(injected.roleplayProse()).toBe(false)
+    expect(asked).toEqual([ROOT])
+    await b.runtime.dispose()
+  })
+
   it('the provide-channel input face submits through the machine sink: trim, optimistic clear, failure restore without clobber', async () => {
     const b = await bench()
     const { injected } = b.conversationApi(ROOT)

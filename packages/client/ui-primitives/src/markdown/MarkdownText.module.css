@@ -263,3 +263,19 @@
   text-decoration: underline var(--dsw-alias-state-business-primary);
   text-underline-offset: 3px;
 }
+
+/* Roleplay mode. Three tonal tiers over the same sheet, no new tokens and no
+   font changes: unmarked prose reads as narration, quoted dialogue takes the
+   full-contrast label, and emphasised action recedes furthest. Applied only
+   when the owner turns the mode on; every other render is untouched. */
+.roleplay {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dialogue {
+  color: var(--dsw-alias-label-primary);
+}
+
+.action {
+  color: var(--dsw-alias-label-tertiary);
+}

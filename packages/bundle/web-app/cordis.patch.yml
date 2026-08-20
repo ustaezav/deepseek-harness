@@ -66,6 +66,30 @@
       config:
         maxNoteBytes: 8192
 
+    # The roleplay character library: a process-global durable store over the
+    # same domain backend, authored from the browser and read by whichever
+    # agent preset plays a card.
+    - id: roleplay-character
+      name: '@deepseek-ai/dsh-roleplay-character'
+
+    # The per-session roleplay selection: the roleplay/config log event, its
+    # projection, and the Remote the browser panel writes through. Host plane
+    # for the same reason the library is: it addresses live sessions across
+    # every preset.
+    # `userName` lives here rather than on the prompt row because this service
+    # also writes card text into the log — the greeting a newly selected card
+    # speaks — and both surfaces must address the same person by one name.
+    - id: roleplay-session-config
+      name: '@deepseek-ai/dsh-roleplay-session-config'
+      config:
+        userName: !!js process.env.DSH_ROLEPLAY_USER_NAME ?? 'User'
+
+    # SillyTavern interchange: the V2/V3 card and world-info codec plus the
+    # Remotes the library page imports and exports through. Host plane because
+    # it reads and writes the same process-global library.
+    - id: roleplay-character-sillytavern
+      name: '@deepseek-ai/dsh-roleplay-character-sillytavern'
+
     # Browser Session export: `/export` command plus the shared download dialog.
     - id: session-log-download
       name: '@deepseek-ai/dsh-session-log-export'
@@ -245,6 +269,27 @@
     # assistant-message action strip, over the messageFeedback Remote.
     - id: ui-message-feedback
       name: '@deepseek-ai/dsh-client-ui-message-feedback'
+
+    # The character library: a sidebar entry opening a full-frame page for
+    # authoring character cards and lorebooks over the characterLibrary Remote.
+    - id: ui-roleplay-library
+      name: '@deepseek-ai/dsh-client-ui-roleplay-library'
+
+    # The roleplay selection panel: a conversation view tab choosing this
+    # session's card, lorebooks, skills, and instruction override.
+    - id: ui-roleplay-session
+      name: '@deepseek-ai/dsh-client-ui-roleplay-session'
+
+    # The roleplay scene: a conversation view tab over the `scene` projection
+    # plus one transcript badge per recorded scene change.
+    - id: ui-roleplay-scene
+      name: '@deepseek-ai/dsh-client-ui-roleplay-scene'
+
+    # Roleplay prose: answers the chat view's optional prose-mode question, so
+    # assistant dialogue and action render distinctly. Composing this row out
+    # is the off switch for the whole decoration.
+    - id: ui-roleplay-compose
+      name: '@deepseek-ai/dsh-client-ui-roleplay-compose'
 
     # Model selection: the /model popupSelect + composer seat over session.models.
     - id: ui-model-selection

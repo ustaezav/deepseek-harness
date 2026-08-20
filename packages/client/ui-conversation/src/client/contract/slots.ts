@@ -306,10 +306,33 @@ export interface ChatFileMentions {
   forClosing(owner: TurnTailOwnerProps): MarkdownFileMentions | undefined
 }
 
+/**
+ * Optional assistant-prose rendering variant, consumed via
+ * `ctx.get('chatProseMode')` (optional-service convention): the chat view asks
+ * it how to render assistant markdown and threads the answer into MarkdownText.
+ * Absent service — the providing plugin composed out of cordis.yml — is the off
+ * state, and prose then renders exactly as it does with no provider installed.
+ */
+export interface ChatProseMode {
+  /** Rendering variant for assistant markdown; `roleplay` decorates quoted dialogue and emphasised action. */
+  readonly variant: 'roleplay'
+  /**
+   * Whether one session's transcript renders in the variant. The provider is
+   * composed for the whole deployment but the variant is a property of the
+   * session, so a session the provider does not claim renders exactly as it
+   * would with no provider composed at all.
+   * @param sessionId - the session whose transcript is being rendered.
+   * @returns whether this session's assistant prose takes the variant.
+   */
+  appliesTo: (sessionId: SessionId) => boolean
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** Prose file-mention provider (ui-deliverables); reach via ctx.get — optional. */
     chatFileMentions: ChatFileMentions
+    /** Assistant-prose rendering variant (ui-roleplay-compose); reach via ctx.get — optional. */
+    chatProseMode: ChatProseMode
   }
 }
 
@@ -364,6 +387,8 @@ export interface ChatNodeOwnerProps {
   /** Resolve a session-authorized historical image for inline display. */
   loadImage: (attachment: ImageAttachmentRef) => Promise<string>
   fileMentions: (owner: TurnTailOwnerProps) => MarkdownFileMentions | undefined
+  /** Whether assistant prose renders with roleplay decoration; read lazily, so composing the provider in or out takes effect live. */
+  roleplayProse: () => boolean
 }
 
 /** Full props of one registered keyed Chat business renderer. */
@@ -705,6 +730,12 @@ export interface ChatViewInjected {
    * absent or the turn produced nothing worth linking.
    */
   fileMentions: (owner: TurnTailOwnerProps) => MarkdownFileMentions | undefined
+  /**
+   * Assistant-prose rendering variant from the optional {@link ChatProseMode}
+   * service, resolved lazily per call for the same reason `fileMentions` is.
+   * False whenever the service is absent.
+   */
+  roleplayProse: () => boolean
 }
 
 /** Full chat-view component props: runtime & its Tool/command/tail render shares & store & injected & locale seat. */

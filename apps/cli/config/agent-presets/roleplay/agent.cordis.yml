@@ -1,0 +1,77 @@
+# The `roleplay` agent preset: the roleplay ruleset is the whole system prompt.
+#
+# This file is an AGENT-PLANE composition. It is mounted under one agent's
+# scope context, so the prompt section it registers belongs to that session
+# alone and every other live session keeps its own. The host composition owns
+# the character library and the selection service themselves
+# (`dsh-roleplay-character` and `dsh-roleplay-session-config` publish
+# process-global services over durable storage and the session store, which a
+# preset realm must not own) and every registry these rows contribute to.
+#
+# `dsh-persona` is deliberately absent. `roleplay-prompt` writes the same
+# `deployment:persona` section, and two writers of one section name in one
+# layer reject at registration — a preset composes one or the other.
+#
+# Which card plays is per session and lives in the session log, and so does
+# whether the ruleset is on: a session with no selection yet keeps the
+# deployment's own prompt stack, and choosing takes effect on the next request.
+# The card itself is NOT a prompt section — it enters the conversation as a
+# logged context message ahead of the greeting.
+
+# `matchMode` is language-dependent, not a preference: `word` keeps `art` from
+# matching `Bartholomew`, and no script that writes without spaces can ever
+# satisfy it, so a Chinese or Japanese lorebook needs `substring` instead. The
+# two ceilings fail the request rather than dropping lore, because a silently
+# truncated lorebook produces a model that contradicts its own world with
+# nothing in the transcript to explain why.
+#
+# `includeRuntimeContext: false` suppresses the harness's own runtime-context
+# snapshots, which a roleplay session has no use for. It does not affect the
+# lorebook entries: those are injected into the conversation at each step.
+- id: roleplay-prompt
+  name: '@deepseek-ai/dsh-roleplay-prompt'
+  config:
+    includeRuntimeContext: false
+    scanDepth: 8
+    matchMode: word
+    maxInjectedEntries: 16
+    maxInjectedChars: 8000
+    # On because the web bundle also ships the browser plugin that writes the
+    # marks; a headless composition of this preset should turn it off.
+    inputMarks: true
+
+# Scene state folds from the session log: this row registers the projection,
+# the two model-facing tools that write it, and the tool that reads it back.
+# The scene is not a prompt section — it enters the conversation once, as a
+# logged context message beside the character. `maxEntries` bounds the standing
+# state a long roleplay may carry, because every entry costs tokens each time
+# the model reads the scene back.
+#
+# Because that block is shown once, the instruction to keep the scene current
+# scrolls out of view long before the scene stops changing.
+# `staleReminderReplies` is the counterweight: after this many assistant
+# replies with no scene write, the model is reminded once per threshold and the
+# streak resets as soon as it records something. Chat sessions here run long,
+# so all three thresholds are wanted; a deployment with short sessions can
+# empty the list.
+- id: roleplay-scene
+  name: '@deepseek-ai/dsh-roleplay-scene'
+  config:
+    maxEntries: 40
+    staleReminderReplies: [4, 9, 18]
+    # One user message should draw one reply. A scene write only confirms, so
+    # without this the loop takes another step and the model — with nothing to
+    # do with the confirmation — writes a second unprompted reply.
+    endTurnAfterWrite: true
+
+# The skill catalog this preset's sessions choose from. Without a provider the
+# registry layer is empty, and the selection panel offers a list that can never
+# have anything in it — `roleplay-session-config` promotes the chosen names into
+# this same layer, so the choice and the catalog must come from one composition.
+# `skill-filesystem` discovers local skill roots; `tool-skill` gives the model
+# the catalog and the loader it reads them through.
+- id: skill-filesystem
+  name: '@deepseek-ai/dsh-skill-filesystem'
+
+- id: tool-skill
+  name: '@deepseek-ai/dsh-tool-skill'

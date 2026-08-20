@@ -27,6 +27,8 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-fs-search` | `glob`, `grep` | `ctx.tools`, `ctx.subprocess`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | glob and grep are unconditional discovery tools that spawn the packaged ripgrep binary (`@vscode/ripgrep`) through ctx.subprocess as ordinary foreground calls (never background jobs) — no host `rg` install and no shell layer. The catalog uses `sampleOverCapGlobResults: true`; deployments must choose that behavior explicitly. Capped results save the complete formatted list through the optional ctx.spillStore backend; returned locators are follow-up-readable/searchable when the backend exposes local paths in co-located deployments. |
 | `@deepseek-ai/dsh-tool-terminal` | `terminal_close`, `terminal_list`, `terminal_open`, `terminal_read`, `terminal_send`, `terminal_signal` | `ctx.tools`, `ctx.terminals`, `ctx.systemPrompt`, `ctx.jobs at call time for run_in_background` | `tool/call`, `tool/result` | - | The six terminal tools are opt-in and complement one-shot shell/filesystem tools. `terminal_send(run_in_background: true)` registers with `ctx.jobs`; TUI, named key sequences, BEL, resize, auto-start, and cross-agent sharing are absent from the schema. |
 | `@deepseek-ai/dsh-tool-goal` | `create_goal`, `get_goal`, `update_goal` | `ctx.tools`, `ctx.agents`, `ctx.goals`, `ctx.systemPrompt`, `a calling Agent in an authorized open turn` | `tool/call`, `goal/change for mutations`, `tool/result` | - | create, edit, pause, and resume require direct-human root authority; complete and blocked also accept the exact current goal round. The default blocked lower bound is three admitted rounds. |
+| `@deepseek-ai/dsh-roleplay-scene` | `scene_read`, `scene_remove`, `scene_set` | `ctx.tools` | `tool/call`, `scene/set or scene/remove`, `tool/result` | - | Standing roleplay scene state, edited one subject at a time, and read back with `scene_read`. `scene_set` replaces the entry its `id` names and rejects a new entry past `maxEntries`; `scene_remove` rejects an id absent from the current scene, while the projection tolerates one so a replayed log never diverges. All three reject an owner-less call, and the writers reject `{{` in model-written text so both writers of a scene accept the same vocabulary. The scene is not a prompt section: it enters the conversation once as a logged context message, and `scene_read` is how the model recovers it. |
+| `@deepseek-ai/dsh-roleplay-prompt` | `card_read` | `ctx.tools`, `ctx.systemPrompt`, `ctx.characterLibrary`, `ctx.roleplayConfig` | `tool/call`, `tool/result` | - | The roleplay ruleset is the whole system prompt of a roleplay session, so the character is not in it: the card enters the conversation as a logged context message ahead of the greeting. `card_read` answers from the most recent such block rather than from the library, because the library record is mutable and the logged block is what the session established. It rejects an owner-less call, and answers a plain statement rather than an error when the session plays no card. |
 | `@deepseek-ai/dsh-schedule` | `schedule_create`, `schedule_delete`, `schedule_list` | `ctx.tools`, `ctx.sessions`, `Session persistence`, `a future live root Agent` | `tool/call`, `schedule/change create or delete`, `tool/result` | - | Registered only inside live root Agent scopes created after the opt-in Schedule plugin loads. Version 1 accepts after_seconds, explicit absolute at, and bounded fixed-rate every_seconds, and discloses session-local delivery; management reads and mutations require the shared Session persistence barrier. |
 | `@deepseek-ai/dsh-tool-lsp` | `lsp` | `ctx.tools`, `ctx.lsp`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | The lsp tool keeps provider selection and language-server subprocesses behind ctx.lsp, so its model-visible schema stays stable across providers. Requires a registered provider (e.g. `@deepseek-ai/dsh-lsp-stdio`) at runtime; without one, a query returns the structured `LSP_UNAVAILABLE` error rather than changing the schema. |
 | `@deepseek-ai/dsh-tool-ralph` | `ralph` | `ctx.tools`, `ctx.workflowEngine`, `ctx.subagents`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents every fresh round)` | `tool/call`, `tool/result`, `workflow and child session events during execution` | - | A fixed foreground workflow starts one fresh structured child per round; the model selects only the immutable objective and an optional round cap. |
@@ -1031,6 +1033,101 @@ Update the exact current goal revision. edit, pause, and resume require a direct
 Source: [`packages/goal/tool-goal/src/index.ts`](../packages/goal/tool-goal/src/index.ts)
 
 create, edit, pause, and resume require direct-human root authority; complete and blocked also accept the exact current goal round. The default blocked lower bound is three admitted rounds.
+
+<a id="deepseek-aidsh-roleplay-scene"></a>
+
+## `@deepseek-ai/dsh-roleplay-scene`
+
+### `scene_read`
+
+Read the current scene back: every subject on record, each listed with the `id` `scene_set` needs to update it. Takes no arguments. Call it when you have lost track of what is established or under which id — after a long stretch of conversation, or when earlier parts of this conversation have been summarized away — and before recording a subject you are not certain is new. The answer is the scene itself, not a summary of it.
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+Source: [`packages/roleplay/scene/src/index.ts`](../packages/roleplay/scene/src/index.ts)
+
+### `scene_remove`
+
+Remove one scene entry by its `id`. Removal is explicit: nothing expires an entry on its own, so remove a subject when it leaves the scene — a character exits, a prop is gone for good. A subject that merely changed is updated with `scene_set` instead, reusing its id. An id that is not in the current scene is rejected.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Identity of the entry to remove."
+    }
+  },
+  "required": [
+    "id"
+  ]
+}
+```
+
+Source: [`packages/roleplay/scene/src/index.ts`](../packages/roleplay/scene/src/index.ts)
+
+### `scene_set`
+
+Record one subject of the current scene: who is present, where the scene is set, what a character is wearing, how they are posed, what props are in play, the mood. Call it when a subject reaches a state that should still be true several messages from now; do not call it for a passing action. Common `type` values: character, location, outfit, pose, prop, mood; any other short lowercase word is accepted. UPDATING vs ADDING is decided entirely by `id`. Every subject already on record is listed with its id in square brackets, both in the scene block shown when the session opened and in every `scene_read` answer. To change one of those subjects, pass THAT EXACT id; the entry is REPLACED outright, so send its whole current `description` rather than only what changed. Use a new id only for a subject that is not on record yet. Never record the same subject under a second id — that leaves the scene contradicting itself with no way to tell which entry is current. The scene is not repeated to you on every request: it was shown once when the session opened, and your own calls since then are the record. If you are unsure whether a subject is already recorded, or under which id, call `scene_read` BEFORE calling this.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identity of the subject. Reuse it to update that subject; a new id adds one."
+    },
+    "type": {
+      "type": "string",
+      "description": "What kind of subject this is, e.g. character, location, outfit, pose, prop, mood."
+    },
+    "name": {
+      "type": "string",
+      "description": "Short label for the subject, e.g. the character or place name."
+    },
+    "description": {
+      "type": "string",
+      "description": "The subject's complete current state, in prose. Replaces any previous description."
+    }
+  },
+  "required": [
+    "id",
+    "type",
+    "name",
+    "description"
+  ]
+}
+```
+
+Source: [`packages/roleplay/scene/src/index.ts`](../packages/roleplay/scene/src/index.ts)
+
+Standing roleplay scene state, edited one subject at a time, and read back with `scene_read`. `scene_set` replaces the entry its `id` names and rejects a new entry past `maxEntries`; `scene_remove` rejects an id absent from the current scene, while the projection tolerates one so a replayed log never diverges. All three reject an owner-less call, and the writers reject `{{` in model-written text so both writers of a scene accept the same vocabulary. The scene is not a prompt section: it enters the conversation once as a logged context message, and `scene_read` is how the model recovers it.
+
+<a id="deepseek-aidsh-roleplay-prompt"></a>
+
+## `@deepseek-ai/dsh-roleplay-prompt`
+
+### `card_read`
+
+Read back the description of the character you are playing in this session. Takes no arguments. Call it when you have lost track of who you are — most often because earlier parts of this conversation have been summarized away and the description went with them. The answer is the description this session established, not a summary of it.
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+Source: [`packages/roleplay/prompt/src/index.ts`](../packages/roleplay/prompt/src/index.ts)
+
+The roleplay ruleset is the whole system prompt of a roleplay session, so the character is not in it: the card enters the conversation as a logged context message ahead of the greeting. `card_read` answers from the most recent such block rather than from the library, because the library record is mutable and the logged block is what the session established. It rejects an owner-less call, and answers a plain statement rather than an error when the session plays no card.
 
 <a id="deepseek-aidsh-schedule"></a>
 

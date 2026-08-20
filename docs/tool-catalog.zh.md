@@ -29,6 +29,8 @@
 | `@deepseek-ai/dsh-tool-fs-search` | `glob`、`grep` | `ctx.tools`、`ctx.subprocess`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | glob 和 grep 是无条件可用的发现工具，通过 ctx.subprocess spawn 随包提供的 ripgrep 二进制文件（`@vscode/ripgrep`），并作为普通前台调用运行，绝不作为后台任务；无需在宿主机安装 `rg`，也不经过 shell 层。本目录使用 `sampleOverCapGlobResults: true`；部署必须显式选择该行为。结果超过上限时，会通过可选的 ctx.spillStore 后端保存完整的格式化列表；在共置部署中，如果后端公开本地路径，返回的定位信息可供后续读取／搜索。 |
 | `@deepseek-ai/dsh-tool-terminal` | `terminal_close`、`terminal_list`、`terminal_open`、`terminal_read`、`terminal_send`、`terminal_signal` | `ctx.tools`、`ctx.terminals`、`ctx.systemPrompt`、`ctx.jobs at call time for run_in_background` | `tool/call`、`tool/result` | - | 这 6 个终端工具需要选择启用，用于补充一次性 bash／文件系统工具。`terminal_send(run_in_background: true)` 会注册到 `ctx.jobs`；schema 不包含 TUI、具名按键序列、BEL、调整尺寸、自动启动和跨 agent 共享。 |
 | `@deepseek-ai/dsh-tool-goal` | `create_goal`、`get_goal`、`update_goal` | `ctx.tools`、`ctx.agents`、`ctx.goals`、`ctx.systemPrompt`、`a calling Agent in an authorized open turn` | `tool/call`、`goal/change for mutations`、`tool/result` | - | create、edit、pause 和 resume 要求直接来自人类的根权限；complete 和 blocked 也接受确切的当前 Goal Round。blocked 的默认下限是 3 个获准的 Round。 |
+| `@deepseek-ai/dsh-roleplay-scene` | `scene_read`, `scene_remove`, `scene_set` | `ctx.tools` | `tool/call`, `scene/set or scene/remove`, `tool/result` | - | 常驻的角色扮演场景状态，一次编辑一个对象，并可用 `scene_read` 回读。`scene_set` 替换其 `id` 指定的条目，并拒绝超出 `maxEntries` 的新条目；`scene_remove` 拒绝当前场景中不存在的 id，而投影则容忍它，因此回放的日志永不分歧。三者都拒绝没有归属的调用，写入方还拒绝模型写入文本中的 `{{`，使场景的两个写入方接受同一套词汇。场景不是提示词章节：它作为一条记入日志的上下文消息一次性进入对话，而 `scene_read` 是模型把它找回来的方式。 |
+| `@deepseek-ai/dsh-roleplay-prompt` | `card_read` | `ctx.tools`, `ctx.systemPrompt`, `ctx.characterLibrary`, `ctx.roleplayConfig` | `tool/call`, `tool/result` | - | 角色扮演规则集就是角色扮演会话的完整系统提示词，因此角色不在其中：角色卡会在开场问候之前，作为一条记入日志的上下文消息进入对话。`card_read` 从最近的这样一条消息作答，而不是从角色库读取，因为库中的记录是可变的，而记入日志的那一段才是本会话确立的内容。它拒绝没有归属的调用；当会话没有选择角色卡时，返回一句朴素的说明而不是报错。 |
 | `@deepseek-ai/dsh-schedule` | `schedule_create`、`schedule_delete`、`schedule_list` | `ctx.tools`、`ctx.sessions`、Session 持久化、未来创建的 live 根 Agent | `tool/call`、`schedule/change create or delete`、`tool/result` | - | 仅在选择启用的 Schedule 插件加载后创建的 live 根 Agent scope 内注册。版本 1 接受 after_seconds、显式绝对 at 和有界固定速率 every_seconds，并披露 session-local 交付；管理读取与变更必须通过共享的 Session 持久化 barrier。 |
 | `@deepseek-ai/dsh-tool-lsp` | `lsp` | `ctx.tools`、`ctx.lsp`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，因此其模型可见 schema 在更换提供方时保持稳定。运行时要求已注册提供方，例如 `@deepseek-ai/dsh-lsp-stdio`；如果没有提供方，查询会返回结构化 `LSP_UNAVAILABLE` 错误，而不会改变 schema。 |
 | `@deepseek-ai/dsh-tool-ralph` | `ralph` | `ctx.tools`、`ctx.workflowEngine`、`ctx.subagents`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents every fresh round)` | `tool/call`、`tool/result`、`workflow and child session events during execution` | - | 固定的前台工作流会在每个 Round 启动一个全新的结构化子级；模型只能选择不可变目标和可选的 Round 上限。 |
@@ -1035,6 +1037,103 @@ glob 和 grep 是无条件可用的发现工具，通过 ctx.subprocess spawn �
 来源：[`packages/goal/tool-goal/src/index.ts`](../packages/goal/tool-goal/src/index.ts)
 
 create、edit、pause 和 resume 要求直接来自人类的根权限；complete 和 blocked 也接受确切的当前 Goal Round。blocked 的默认下限是 3 个获准的 Round。
+
+<a id="deepseek-aidsh-schedule"></a>
+
+<a id="deepseek-aidsh-roleplay-scene"></a>
+
+## `@deepseek-ai/dsh-roleplay-scene`
+
+### `scene_read`
+
+回读当前场景：记录在案的每一个对象，每一条都带有 `scene_set` 更新它时所需的 `id`。不接受任何参数。当你已经跟丢了什么是既定事实、或跟丢了它在哪个 id 下时调用它——在一长段对话之后，或者当这段对话较早的部分已被总结压缩掉时——以及在记录一个你并不确定是新对象的对象之前。返回的是场景本身，而不是它的摘要。
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+来源：[`packages/roleplay/scene/src/index.ts`](../packages/roleplay/scene/src/index.ts)
+
+### `scene_remove`
+
+按 `id` 移除一个场景条目。移除是显式的：没有任何东西会让条目自行过期，因此当一个对象离开场景时才移除它——角色退场、道具彻底不在了。仅仅是状态改变的对象，改用 `scene_set` 并复用其 id 来更新。当前场景中不存在的 id 会被拒绝。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Identity of the entry to remove."
+    }
+  },
+  "required": [
+    "id"
+  ]
+}
+```
+
+来源：[`packages/roleplay/scene/src/index.ts`](../packages/roleplay/scene/src/index.ts)
+
+### `scene_set`
+
+记录当前场景中的一个对象：谁在场、场景设在哪里、角色穿着什么、姿态如何、有哪些道具在起作用、气氛怎样。当某个对象达到一个在若干条消息之后仍应成立的状态时调用它；不要为一次性的动作调用。常见的 `type` 取值：character、location、outfit、pose、prop、mood；也接受其他简短的小写词。「更新」还是「新增」完全由 `id` 决定。已经记录在案的每一个对象都会带着方括号里的 id 列出，无论是在会话开始时展示的场景块中，还是在每一次 `scene_read` 的回答中。要修改其中某个对象，就传入那个确切的 id；条目会被整体替换，因此要发送它当前完整的 `description`，而不是只发变化的部分。只有当某个对象尚未记录在案时才使用新的 id。绝不要把同一个对象记录在第二个 id 下——那会让场景自相矛盾，无从判断哪一条才是当前的。场景不会在每次请求中重复给你：它只在会话开始时展示过一次，此后你自己的调用就是记录。如果你不确定某个对象是否已被记录、或记录在哪个 id 下，请在调用本工具之前先调用 `scene_read`。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identity of the subject. Reuse it to update that subject; a new id adds one."
+    },
+    "type": {
+      "type": "string",
+      "description": "What kind of subject this is, e.g. character, location, outfit, pose, prop, mood."
+    },
+    "name": {
+      "type": "string",
+      "description": "Short label for the subject, e.g. the character or place name."
+    },
+    "description": {
+      "type": "string",
+      "description": "The subject's complete current state, in prose. Replaces any previous description."
+    }
+  },
+  "required": [
+    "id",
+    "type",
+    "name",
+    "description"
+  ]
+}
+```
+
+来源：[`packages/roleplay/scene/src/index.ts`](../packages/roleplay/scene/src/index.ts)
+
+常驻的角色扮演场景状态，一次编辑一个对象，并可用 `scene_read` 回读。`scene_set` 替换其 `id` 指定的条目，并拒绝超出 `maxEntries` 的新条目；`scene_remove` 拒绝当前场景中不存在的 id，而投影则容忍它，因此回放的日志永不分歧。三者都拒绝没有归属的调用，写入方还拒绝模型写入文本中的 `{{`，使场景的两个写入方接受同一套词汇。场景不是提示词章节：它作为一条记入日志的上下文消息一次性进入对话，而 `scene_read` 是模型把它找回来的方式。
+
+<a id="deepseek-aidsh-roleplay-prompt"></a>
+
+## `@deepseek-ai/dsh-roleplay-prompt`
+
+### `card_read`
+
+回读你在本会话中扮演的角色的描述。不接受任何参数。当你已经跟丢了自己是谁时调用它——最常见的原因是这段对话较早的部分已被总结压缩掉，角色描述也随之消失。返回的是本会话确立的那段描述，而不是它的摘要。
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+来源：[`packages/roleplay/prompt/src/index.ts`](../packages/roleplay/prompt/src/index.ts)
+
+角色扮演规则集就是角色扮演会话的完整系统提示词，因此角色不在其中：角色卡会在开场问候之前，作为一条记入日志的上下文消息进入对话。`card_read` 从最近的这样一条消息作答，而不是从角色库读取，因为库中的记录是可变的，而记入日志的那一段才是本会话确立的内容。它拒绝没有归属的调用；当会话没有选择角色卡时，返回一句朴素的说明而不是报错。
 
 <a id="deepseek-aidsh-schedule"></a>
 

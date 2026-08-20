@@ -62,6 +62,14 @@ flowchart LR
   svc_storageDomain["ctx.storageDomain<br/>Domain data facility"]
   pkg_workspace["workspace"]
   svc_messageFeedback["ctx.messageFeedback<br/>Lifecycle-bound message feedback"]
+  pkg_roleplay_character["roleplay-character"]
+  svc_characterLibrary["ctx.characterLibrary<br/>Character card and lorebook library"]
+  pkg_roleplay_prompt["roleplay-prompt"]
+  pkg_roleplay_session_config["roleplay-session-config"]
+  pkg_roleplay_character_sillytavern["roleplay-character-sillytavern"]
+  svc_characterCodec["ctx.characterCodec<br/>SillyTavern card and world-info interchange"]
+  pkg_client_ui_roleplay_library["client-ui-roleplay-library"]
+  svc_roleplayConfig["ctx.roleplayConfig<br/>One session's roleplay selection"]
   svc_workspaceRegistry["ctx.workspaceRegistry<br/>Workspace entity registry"]
   svc_sessionQuery["ctx.sessionQuery<br/>Session reads, traces, filters, and search"]
   pkg_session_reference["session-reference"]
@@ -238,6 +246,9 @@ flowchart LR
   pkg_permission_presets --> svc_permissionPresets
   pkg_plan_mode --> svc_planMode
   pkg_pwsh_local --> svc_shell
+  pkg_roleplay_character --> svc_characterLibrary
+  pkg_roleplay_character_sillytavern --> svc_characterCodec
+  pkg_roleplay_session_config --> svc_roleplayConfig
   pkg_sandbox --> svc_sandbox
   pkg_sandbox_local --> svc_sandbox
   pkg_sandbox_policy --> svc_sandboxPolicy
@@ -305,6 +316,9 @@ flowchart LR
   svc_approval --> pkg_tools
   svc_attachments --> pkg_host_runtime
   svc_attachments --> pkg_llm_pi_ai
+  svc_characterCodec --> pkg_client_ui_roleplay_library
+  svc_characterLibrary --> pkg_roleplay_prompt
+  svc_characterLibrary --> pkg_roleplay_session_config
   svc_clientModules --> pkg_hmr
   svc_codeRuntime --> pkg_tools
   svc_compaction --> pkg_compaction_basic
@@ -328,6 +342,7 @@ flowchart LR
   svc_llm --> pkg_agent_loop
   svc_llm --> pkg_compaction_basic
   svc_lsp --> pkg_tool_lsp
+  svc_roleplayConfig --> pkg_roleplay_prompt
   svc_sandbox --> pkg_bash_sandbox
   svc_sandbox --> pkg_terminal_bash
   svc_sandboxPolicy --> pkg_bash_sandbox
@@ -426,6 +441,9 @@ flowchart LR
 | `ctx.storage` | `seam` | [`storage`](../packages/storage/storage) | [`storage-json`](../packages/storage/storage-json), [`storage-sqlite`](../packages/storage/storage-sqlite) | [`storage-domain`](../packages/storage/storage-domain) | - | Backends register side by side under names; data forms (domain first) mount on the hub and translate typed operations into opaque KV-unit primitives. |
 | `ctx.storageDomain` | `core` | [`storage-domain`](../packages/storage/storage-domain) | - | [`workspace`](../packages/workspace/workspace), [`message-feedback`](../packages/feedback/message-feedback) | - | Waits for every configured backend, then publishes the domain form as one lifecycle-bound service for typed durable state. |
 | `ctx.messageFeedback` | `core` | [`message-feedback`](../packages/feedback/message-feedback) | - | - | - | Owns local per-assistant-message feedback, lifecycle and target validation, per-item compare-and-set, and the Host unary Remote contract without entering Session history or telemetry. |
+| `ctx.characterLibrary` | `core` | [`roleplay-character`](../packages/roleplay/character) | - | [`roleplay-prompt`](../packages/roleplay/prompt), [`roleplay-session-config`](../packages/roleplay/session-config) | - | Owns the durable roleplay storage domain and both record timestamps; consumers resolve a selected card and never write one. |
+| `ctx.characterCodec` | `core` | [`roleplay-character-sillytavern`](../packages/roleplay/character-sillytavern) | - | [`client-ui-roleplay-library`](../packages/client/ui-roleplay-library) | - | Provider over the library Definition: owns the V2/V3 card and world-info formats and the identity an import lands under, while the library owns the records and never learns a format. |
+| `ctx.roleplayConfig` | `core` | [`roleplay-session-config`](../packages/roleplay/session-config) | - | [`roleplay-prompt`](../packages/roleplay/prompt) | - | Sole writer of the roleplay/config log event and owner of its projection; the persona and skill installations read the same fold. |
 | `ctx.workspaceRegistry` | `core` | [`workspace`](../packages/workspace/workspace) | - | `apiproxy` | - | Owns WorkspaceId-branded records over the domain facility; stable sessionIds accounts drive Host RPC and GUI projections. |
 | `ctx.sessionQuery` | `seam` | [`session-query`](../packages/session-query/session-query) | [`session-query-sqlite`](../packages/session-query/session-query-sqlite) | [`session-reference`](../packages/context/session-reference), [`tool-session-query`](../packages/session-query/tool-session-query) | - | The interface supplies exact reads, filters, and traces; its concrete backend adds full-text reconciliation, ranking, snippets, and cursor generations, while the model consumer owns workspace authority and cursor-free rendering. |
 | `ctx.sessionReferenceResolver` | `core` | [`session-reference`](../packages/context/session-reference) | - | - | - | Projects bounded current-surface conversation snapshots into durable untrusted message context; host adapters own mention syntax. |

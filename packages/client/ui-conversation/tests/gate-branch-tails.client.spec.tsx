@@ -70,6 +70,15 @@ describe('render branch tails', () => {
     expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
   })
 
+  it('AssistantMarkdown hands the roleplay variant to the markdown body, and withholds it by default', () => {
+    const quoted = [{ kind: 'text' as const, text: 'She said "come in" softly.' }]
+    const plain = render(<AssistantMarkdown t={t} blocks={quoted} streaming={false} />)
+    expect(plain.container.querySelector('span')).toBeNull()
+    cleanup()
+    const decorated = render(<AssistantMarkdown t={t} blocks={quoted} streaming={false} roleplay />)
+    expect(decorated.container.querySelector('span')?.textContent).toBe('"come in"')
+  })
+
   it('StatsLine falls back to window-node counts and drops every token group without projections', () => {
     // No sessionStats key → the window fold supplies the counts (the
     // assembly-without-the-unit fallback). Node `usage` is deliberately

@@ -22,6 +22,10 @@ dsh web GUI 的浏览器侧：shell 启动、浏览器与宿主通信、共享 U
 | [`ui-layout/`](ui-layout/README.md) | 排列应用的主要区域。 |
 | [`ui-sidebar/`](ui-sidebar/README.md) | 展示工作区与会话导航。 |
 | [`ui-workspace/`](ui-workspace/README.md) | 提供工作区选择与创建界面。 |
+| [`ui-roleplay-library/`](ui-roleplay-library/README.md) | 在整屏页面中编写角色卡与世界书。 |
+| [`ui-roleplay-session/`](ui-roleplay-session/README.md) | 选择本会话的角色卡、世界书、技能与指令覆盖。 |
+| [`ui-roleplay-scene/`](ui-roleplay-scene/README.md) | 展示本会话当前的场景状态，并在对话流中为每次场景变化标注一行。 |
+| [`ui-roleplay-compose/`](ui-roleplay-compose/README.md) | 开启角色扮演正文变体，使对白与动作呈现出区别。 |
 | [`ui-conversation/`](ui-conversation/README.md) | 展示当前对话及其输入界面。 |
 | [`ui-tool/`](ui-tool/README.md) | 编排工具调用树和按工具键控的视图。 |
 | [`ui-workflow-run/`](ui-workflow-run/README.md) | 把持久工作流运行回放为 Chat 嵌套折叠项，并只为实时子 Session 提供导航。 |

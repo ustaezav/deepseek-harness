@@ -24,6 +24,7 @@ const neverHook = (() => { throw new Error('shell must not read global hooks') }
 function mountShell({ collapsed = false, width = 300 }: { collapsed?: boolean; width?: number } = {}) {
   const startSession = vi.fn()
   const toggleSidebar = vi.fn()
+  let sectionsOwner: SidebarSectionOwnerProps | undefined
   let regionOwner: SidebarSectionOwnerProps | undefined
   let settingsOwner: SidebarSettingsOwnerProps | undefined
   let footerActionOwner: SidebarFooterActionOwnerProps | undefined
@@ -45,6 +46,10 @@ function mountShell({ collapsed = false, width = 300 }: { collapsed?: boolean; w
           footerActionOwner = owner
           return <div data-testid="footer-action-seat" data-wide={owner.wide} />
         }
+        if (key === 'sidebar.sections') {
+          sectionsOwner = owner as SidebarSectionOwnerProps
+          return <div data-testid="section" data-wide={owner.wide} />
+        }
         regionOwner = owner as SidebarSectionOwnerProps
         return <div data-testid="region" data-wide={owner.wide} />
       }) as SidebarRootComponentProps['renderSlot']}
@@ -57,6 +62,10 @@ function mountShell({ collapsed = false, width = 300 }: { collapsed?: boolean; w
     regionOwner: () => {
       if (regionOwner === undefined) throw new Error('region owner not rendered')
       return regionOwner
+    },
+    sectionsOwner: () => {
+      if (sectionsOwner === undefined) throw new Error('sections owner not rendered')
+      return sectionsOwner
     },
     settingsOwner: () => {
       if (settingsOwner === undefined) throw new Error('settings owner not rendered')
@@ -96,6 +105,16 @@ describe('SidebarRoot shell', () => {
     expect(b.toggleSidebar).not.toHaveBeenCalled()
   })
 
+  it('gives a standing section the same column state the browsing region gets', () => {
+    const b = mountShell()
+    // The section hole is general: it learns the column width and how to ask
+    // for expansion, and nothing about what any entry holds.
+    expect(b.sectionsOwner().wide).toBe(true)
+    expect(screen.getByTestId('section')).toBeTruthy()
+    b.sectionsOwner().expandSidebar()
+    expect(b.toggleSidebar).not.toHaveBeenCalled()
+  })
+
   it('keeps the region mounted through collapse and expands on its request', () => {
     vi.useFakeTimers()
     const b = mountShell()
@@ -106,9 +125,15 @@ describe('SidebarRoot shell', () => {
     b.rerender({})
     expect(b.regionOwner().wide).toBe(false)
     expect(b.footerActionOwner().wide).toBe(false)
+    // A standing section rides the same settle, so it cannot desync from the
+    // region it sits above during the crossfade.
+    expect(b.sectionsOwner().wide).toBe(false)
     expect(screen.getByTestId('region')).toBeTruthy()
-    b.regionOwner().expandSidebar()
+    expect(screen.getByTestId('section')).toBeTruthy()
+    b.sectionsOwner().expandSidebar()
     expect(b.toggleSidebar).toHaveBeenCalledOnce()
+    b.regionOwner().expandSidebar()
+    expect(b.toggleSidebar).toHaveBeenCalledTimes(2)
   })
 
   it('renders statically collapsed on a cold start (no crossfade classes)', () => {

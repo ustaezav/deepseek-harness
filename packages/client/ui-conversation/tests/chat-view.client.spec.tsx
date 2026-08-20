@@ -289,6 +289,7 @@ function makeHarness(init?: Partial<ConversationSnapshot>) {
     forkAt,
     // Absent-service default; mention tests override with a real resolver.
     fileMentions: () => undefined,
+    roleplayProse: () => false,
     // Mirrors the real lookup chain (conversation namespace, then common).
     t,
   }

@@ -559,6 +559,26 @@ Source: [`packages/core/session/src/types.ts:309`](../packages/core/session/src/
 
 Source: [`packages/core/session/src/types.ts:304`](../packages/core/session/src/types.ts)
 
+### `roleplay/*`
+
+<a id="roleplayconfig--log-only"></a>
+
+#### `roleplay/config` — log-only
+
+```ts persistence-catalog
+/**
+ * The session's whole roleplay selection at one point in time. Written
+ * only by the owning service's `set`, never by a model-facing tool: the
+ * choice of who the model is playing is a human decision. Log-only:
+ * `deriveMessages()` ignores it, and the selection reaches the model
+ * through the ruleset section, the injected context messages, and the
+ * skill registry instead.
+ */
+'roleplay/config': RoleplayConfig
+```
+
+Source: [`packages/roleplay/session-config/src/types.ts:56`](../packages/roleplay/session-config/src/types.ts)
+
 ### `sandbox/*`
 
 <a id="sandboxmode--log-only"></a>
@@ -581,6 +601,40 @@ Source: [`packages/core/session/src/types.ts:304`](../packages/core/session/src/
 ```
 
 Source: [`packages/sandbox/sandbox-policy/src/session-mode.ts:33`](../packages/sandbox/sandbox-policy/src/session-mode.ts)
+
+### `scene/*`
+
+<a id="sceneremove--log-only"></a>
+
+#### `scene/remove` — log-only
+
+```ts persistence-catalog
+/**
+ * One scene entry removed. Removal is explicit — nothing expires a scene
+ * entry on its own. An id absent from the folded scene leaves the state
+ * unchanged rather than failing, so a replayed log never diverges from
+ * the live fold. Log-only: `deriveMessages()` ignores it.
+ */
+'scene/remove': SceneRemoveEventData
+```
+
+Source: [`packages/roleplay/scene/src/types.ts:68`](../packages/roleplay/scene/src/types.ts)
+
+<a id="sceneset--log-only"></a>
+
+#### `scene/set` — log-only
+
+```ts persistence-catalog
+/**
+ * One scene entry created or replaced, carried whole. Per-entry rather
+ * than a whole-list snapshot because a scene is edited one subject at a
+ * time; the projection folds the sequence by log `seq`, so replay is
+ * deterministic. Log-only: `deriveMessages()` ignores it.
+ */
+'scene/set': SceneSetEventData
+```
+
+Source: [`packages/roleplay/scene/src/types.ts:61`](../packages/roleplay/scene/src/types.ts)
 
 ### `schedule/*`
 

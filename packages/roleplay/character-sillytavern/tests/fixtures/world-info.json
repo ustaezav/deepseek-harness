@@ -1,0 +1,46 @@
+{
+  "entries": {
+    "0": {
+      "uid": 0,
+      "key": [
+        "tide"
+      ],
+      "keys": [
+        "tide",
+        "tides"
+      ],
+      "content": "The tide at Kelmarrow runs hard for two hours either side of the turn.",
+      "enable": true,
+      "insertion_order": 20,
+      "comment": "tides",
+      "selective": true,
+      "constant": false,
+      "position": 0,
+      "extensions": {
+        "probability": 100
+      }
+    },
+    "1": {
+      "uid": 1,
+      "keys": [
+        "lantern"
+      ],
+      "content": "Harbour lanterns are lit at dusk by the youngest hand on shift.",
+      "enable": true,
+      "insertion_order": 5,
+      "comment": "lanterns",
+      "extensions": {}
+    },
+    "2": {
+      "uid": 2,
+      "keys": [
+        "ferry"
+      ],
+      "content": "The evening ferry is cancelled more often than it runs.",
+      "enable": false,
+      "insertion_order": 20,
+      "comment": "ferry",
+      "extensions": {}
+    }
+  }
+}

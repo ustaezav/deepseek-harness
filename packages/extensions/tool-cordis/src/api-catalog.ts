@@ -385,6 +385,104 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'characterCodec',
+    summary: 'The SillyTavern interchange service: the browser\'s import and export verbs over the shared codec and the character library.',
+    description: 'The SillyTavern interchange service: the browser\'s import and export verbs over the shared codec and the character library.',
+    methods: [
+      {
+        signature: '@Remote(\'importCard\') async importCard(base64: string, format: CardExportFormat): Promise<CharacterCard>',
+        description: 'Import one character card from a JSON or PNG payload and store it.\n\nThe stored identity comes from the card itself when this harness exported it, and otherwise from its name, so re-importing a card this library already holds updates that record while importing a foreign card of the same name adds a second one.',
+        parameters: [{ name: 'base64', description: 'the file\'s bytes, base64-encoded.' }, { name: 'format', description: 'which of the two file kinds the payload is.' }],
+        returns: 'the stored card.',
+      },
+      {
+        signature: '@Remote(\'exportCard\') exportCard(id: CharacterId, format: CardExportFormat): ExportedFile',
+        description: 'Write one stored card out.',
+        parameters: [{ name: 'id', description: 'the card\'s identity.' }, { name: 'format', description: '`json` for any card; `png` only for a card with a PNG avatar.' }],
+        returns: 'the file for the browser to save.',
+      },
+      {
+        signature: '@Remote(\'importLorebook\') async importLorebook(base64: string, name: string): Promise<Lorebook>',
+        description: 'Import one world-info lorebook and store it.',
+        parameters: [{ name: 'base64', description: 'the file\'s bytes, base64-encoded.' }, { name: 'name', description: 'the display name to store it under; the format carries none.' }],
+        returns: 'the stored lorebook.',
+      },
+      {
+        signature: '@Remote(\'exportLorebook\') exportLorebook(id: LorebookId): ExportedFile',
+        description: 'Write one stored lorebook out.',
+        parameters: [{ name: 'id', description: 'the lorebook\'s identity.' }],
+        returns: 'the file for the browser to save.',
+      },
+    ],
+  },
+  {
+    key: 'characterLibrary',
+    summary: 'Storage-domain library of character cards and lorebooks.',
+    description: 'Storage-domain library of character cards and lorebooks. It owns the two record sets and offers only CRUD over them; every roleplay behaviour built on a card lives in a consumer package.',
+    methods: [
+      {
+        signature: '@Remote(\'listCharacters\') listCharacters(): Promise<CharacterCard[]>',
+        description: 'Every stored character card, ordered by name then id so a library listing is stable across processes.',
+        parameters: [],
+        returns: 'the whole card set.',
+      },
+      {
+        signature: '@Remote(\'getCharacter\') getCharacter(id: CharacterId): Promise<CharacterCard | null>',
+        description: 'Read one character card.',
+        parameters: [{ name: 'id', description: 'the card\'s identity.' }],
+        returns: 'the card, or `null` when no card carries that id.',
+      },
+      {
+        signature: 'peekCharacter(id: CharacterId): CharacterCard | null',
+        description: 'Read one character card without yielding. The durable table is already resident once the domain is open, so this is the same read CharacterLibraryStore.getCharacter performs.\n\nIt exists because `agent/created` is an unawaited emit: a listener that awaits a promise installs its contribution AFTER the driver may already have assembled the first prompt. A consumer that must be in place before the first request reads through here instead.',
+        parameters: [{ name: 'id', description: 'the card\'s identity.' }],
+        returns: 'the card, or `null` when no card carries that id.',
+      },
+      {
+        signature: '@Remote(\'putCharacter\') async putCharacter(input: CharacterCardInput): Promise<CharacterCard>',
+        description: 'Create or replace one character card. `createdAt` is preserved from any existing record and `updatedAt` is stamped here, so a caller can neither backdate a card nor claim an edit it did not make.',
+        parameters: [{ name: 'input', description: 'the whole card as the author supplies it, without timestamps.' }],
+        returns: 'the stored card, including both timestamps.',
+      },
+      {
+        signature: '@Remote(\'deleteCharacter\') deleteCharacter(id: CharacterId): Promise<boolean>',
+        description: 'Delete one character card. A session that already selected the card keeps its logged selection; this removes only the library record.',
+        parameters: [{ name: 'id', description: 'the card\'s identity.' }],
+        returns: '`true` when a record existed, `false` when it was already absent.',
+      },
+      {
+        signature: '@Remote(\'listLorebooks\') listLorebooks(): Promise<Lorebook[]>',
+        description: 'Every stored lorebook, ordered by name then id.',
+        parameters: [],
+        returns: 'the whole lorebook set.',
+      },
+      {
+        signature: '@Remote(\'getLorebook\') getLorebook(id: LorebookId): Promise<Lorebook | null>',
+        description: 'Read one lorebook.',
+        parameters: [{ name: 'id', description: 'the lorebook\'s identity.' }],
+        returns: 'the lorebook, or `null` when no lorebook carries that id.',
+      },
+      {
+        signature: 'peekLorebook(id: LorebookId): Lorebook | null',
+        description: 'Read one lorebook without yielding, for the same reason CharacterLibraryStore.peekCharacter exists.',
+        parameters: [{ name: 'id', description: 'the lorebook\'s identity.' }],
+        returns: 'the lorebook, or `null` when no lorebook carries that id.',
+      },
+      {
+        signature: '@Remote(\'putLorebook\') async putLorebook(lorebook: Lorebook): Promise<Lorebook>',
+        description: 'Create or replace one lorebook, entries included.',
+        parameters: [{ name: 'lorebook', description: 'the whole lorebook record.' }],
+        returns: 'the stored lorebook.',
+      },
+      {
+        signature: '@Remote(\'deleteLorebook\') deleteLorebook(id: LorebookId): Promise<boolean>',
+        description: 'Delete one lorebook.',
+        parameters: [{ name: 'id', description: 'the lorebook\'s identity.' }],
+        returns: '`true` when a record existed, `false` when it was already absent.',
+      },
+    ],
+  },
+  {
     key: 'clientModules',
     summary: 'The web plugin table service: incremental `dsh.client` scan + wire composition + bundle route + index tap.',
     description: 'The web plugin table service: incremental `dsh.client` scan + wire composition + bundle route + index tap. Construction runs the activation scan synchronously — a malformed declaration or missing bundle among the already-loaded entries aggregates into one loud throw (FAILED fiber; the boot activation audit reports it).',
@@ -966,6 +1064,42 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Select whether plan mode should be active. Between turns the method appends the change immediately because no in-turn pre-step will run until another prompt starts a turn. The open-turn fold is the idle signal: agent status stays `running` through post-turn checkpointing, when no further in-turn pre-step runs. During an open turn the selection remains pending until the next accepted in-turn pre-step. Repeated selection of the current or already-pending state is a no-op.',
         parameters: [{ name: 'agent', description: 'The agent to switch.' }, { name: 'active', description: 'Whether plan mode should be active.' }],
         returns: 'what happened: `committed` (logged now), `queued` (awaiting the next accepted in-turn pre-step), `cancelled` (an opposite pending selection was cleared; the logged state already matches), or `noop` (already in that state).',
+      },
+    ],
+  },
+  {
+    key: 'roleplayConfig',
+    summary: 'The per-session roleplay selection service.',
+    description: 'The per-session roleplay selection service. It owns the `roleplay/config` append path, the `roleplayConfig` projection, the greeting a first card selection speaks, and the installation of the selected skills into each agent\'s own registry layer.',
+    methods: [
+      {
+        signature: 'readonly userName: string',
+        description: 'The display name `{{user}}` stands for in every card text this deployment renders.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote(\'get\') get(session: Session): RoleplayConfig | null',
+        description: 'Read one session\'s current selection.',
+        parameters: [{ name: 'session', description: 'the live session, resolved from the caller\'s session id.' }],
+        returns: 'the selection, or `null` when the session has never made one.',
+      },
+      {
+        signature: '@Remote(\'set\') set(session: Session, config: RoleplayConfig): RoleplayConfig',
+        description: 'Replace one session\'s whole selection. Referenced cards and lorebooks must exist in the library now: a selection naming a record nobody can resolve would replay into a session with no persona and no explanation.\n\nThe change takes effect on the session\'s next request — the persona consumer re-resolves on this event, and the skill layer is read at each step boundary.',
+        parameters: [{ name: 'session', description: 'the live session, resolved from the caller\'s session id.' }, { name: 'config', description: 'the whole replacement selection.' }],
+        returns: 'the selection exactly as recorded.',
+      },
+      {
+        signature: '@Remote(\'openingScene\') openingScene(session: Session): SceneEntry[]',
+        description: 'The opening scene the session\'s selected card carries.\n\nRead-only, and the preview side of RoleplaySessionConfigService.reseedScene: a surface offering to re-seed compares these entries against the live scene to say what re-seeding would overwrite, before asking for it.',
+        parameters: [{ name: 'session', description: 'the live session, resolved from the caller\'s session id.' }],
+        returns: 'the card\'s opening entries in card order; empty when no card is selected.',
+      },
+      {
+        signature: '@Remote(\'reseedScene\') reseedScene(session: Session): SceneEntry[]',
+        description: 'Write the selected card\'s opening scene again, over whatever the scene currently holds.\n\nThe automatic seeding on a first selection is deliberately non-destructive, so this is the only way back to a card\'s opening state once a session has a scene. It replaces an entry the card names and leaves every other entry standing; the caller is responsible for saying what that overwrites before asking for it.',
+        parameters: [{ name: 'session', description: 'the live session, resolved from the caller\'s session id.' }],
+        returns: 'the entries written, in card order.',
       },
     ],
   },
@@ -2744,6 +2878,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CancelOptions {\n    keepInbox?: boolean | undefined;\n}',
   },
   {
+    name: 'CardExportFormat',
+    declaration: 'export type CardExportFormat = \'json\' | \'png\';',
+  },
+  {
+    name: 'CharacterCard',
+    declaration: 'export interface CharacterCard {\n    id: CharacterId;\n    name: string;\n    description: string;\n    personality: string;\n    scenario: string;\n    first_mes: string;\n    mes_example: string;\n    system_prompt?: string;\n    post_history_instructions?: string;\n    alternate_greetings: string[];\n    tags: string[];\n    creator: string;\n    character_version: string;\n    avatar?: string;\n    initialScene: SceneEntry[];\n    extensions: ExtensionFields;\n    createdAt: number;\n    updatedAt: number;\n}',
+  },
+  {
+    name: 'CharacterCardInput',
+    declaration: 'export type CharacterCardInput = Omit<CharacterCard, \'createdAt\' | \'updatedAt\'>;',
+  },
+  {
+    name: 'CharacterId',
+    declaration: 'export type CharacterId = Branded<\'CharacterId\'>;',
+  },
+  {
     name: 'ClientResponse',
     declaration: 'export interface ClientResponse {\n    type: \'client-response\';\n    rpcId: RpcId;\n    result: RpcResult<unknown>;\n}',
   },
@@ -3036,6 +3186,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    system?: string;\n    tools?: ToolSchema[];\n}',
   },
   {
+    name: 'ExportedFile',
+    declaration: 'export interface ExportedFile {\n    filename: string;\n    mediaType: string;\n    base64: string;\n}',
+  },
+  {
+    name: 'ExtensionFields',
+    declaration: 'export type ExtensionFields = Readonly<Record<string, JsonValue>>;',
+  },
+  {
     name: 'FileDiff',
     declaration: 'export interface FileDiff {\n    path: string;\n    oldText: string | null;\n    newText: string;\n}',
   },
@@ -3322,6 +3480,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LlmRuntime',
     declaration: 'export class LlmRuntime extends Service {\n    constructor(ctx: Context);\n    registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle;\n    listProviders(): LlmProviderInfo[];\n    registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): DirectoryRegistrationHandle;\n    listConfigurableProviders(): LlmConfigurableProvider[];\n    registerModelDiscovery(settingsNs: string, discover: (request: LlmModelDiscoveryRequest) => Promise<readonly LlmDiscoveredModel[]>): () => void;\n    async discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest): Promise<LlmDiscoveredModel[]>;\n    providerRetryPolicy(provider: string): ResolvedRetryPolicy;\n    async listModels(provider: string): Promise<LlmModelInfo[]>;\n    async resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async resolveCallConfig(config: LlmCallConfig, signal?: AbortSignal): Promise<LlmCallConfig>;\n    async prepareCall(config: LlmCallConfig, signal?: AbortSignal): Promise<PreparedLlmCall>;\n    stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
+  },
+  {
+    name: 'Lorebook',
+    declaration: 'export interface Lorebook {\n    id: LorebookId;\n    name: string;\n    description: string;\n    entries: LorebookEntry[];\n    extensions: ExtensionFields;\n}',
+  },
+  {
+    name: 'LorebookEntry',
+    declaration: 'export interface LorebookEntry {\n    id: LorebookEntryId;\n    keys: string[];\n    content: string;\n    enabled: boolean;\n    insertionOrder: number;\n    extensions: ExtensionFields;\n}',
+  },
+  {
+    name: 'LorebookEntryId',
+    declaration: 'export type LorebookEntryId = Branded<\'LorebookEntryId\'>;',
+  },
+  {
+    name: 'LorebookId',
+    declaration: 'export type LorebookId = Branded<\'LorebookId\'>;',
   },
   {
     name: 'LspHover',
@@ -3636,6 +3810,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResumeAgentOptions {\n    readonly resumeSessionId: SessionId;\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
   },
   {
+    name: 'RoleplayConfig',
+    declaration: 'export interface RoleplayConfig {\n    characterId: CharacterId | null;\n    lorebookIds: LorebookId[];\n    rulesetEnabled: boolean;\n    rulesetOverride: string | null;\n}',
+  },
+  {
     name: 'RpcError',
     declaration: 'export type RpcError = {\n    [C in RpcErrorCode]: {\n        code: C;\n        message: string;\n        details: RpcErrorDetailsMap[C];\n    };\n}[RpcErrorCode];',
   },
@@ -3690,6 +3868,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SaveTextSpill',
     declaration: 'export interface SaveTextSpill {\n    owner: SpillOwner;\n    source: SpillSource;\n    suggestedName: string;\n    content: string;\n}',
+  },
+  {
+    name: 'SceneEntry',
+    declaration: 'export interface SceneEntry {\n    id: SceneEntryId;\n    type: string;\n    name: string;\n    description: string;\n}',
+  },
+  {
+    name: 'SceneEntryId',
+    declaration: 'export type SceneEntryId = Branded<\'SceneEntryId\'>;',
   },
   {
     name: 'ScheduledToolDispatch',

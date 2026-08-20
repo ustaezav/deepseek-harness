@@ -24,6 +24,8 @@ import { normalizeUri } from 'micromark-util-sanitize-uri'
 import { CodeBlock } from './CodeBlock.tsx'
 import { renderTexToReact } from './katex.tsx'
 import type { PositionedBlock } from './incremental.ts'
+import { matchDialogueRuns, splitQuoteMarks } from './roleplay.ts'
+import type { QuoteMark } from './roleplay.ts'
 import css from './MarkdownText.module.css'
 
 /** Copy-button labels forwarded to fence CodeBlocks (this package is cordis-free, so copy arrives via props). */
@@ -127,6 +129,12 @@ export interface MarkdownRenderContext {
   readonly fileMentions: MarkdownFileMentions | undefined
   /** Inside an anchor's children: interactive mentions must not nest there. */
   readonly inLink?: boolean
+  /**
+   * Roleplay mode: quoted dialogue is wrapped in its own span and emphasis
+   * carries the action styling. Absent or false renders byte-identically to
+   * a build without the mode.
+   */
+  readonly roleplay?: boolean
   /** Reference targets visible to this pass. */
   readonly targets: ReferenceTargets
   /** Footnote identifiers in first-reference order; a footnote's number is its 1-based index here. */
@@ -186,13 +194,62 @@ function renderBlockEntries(
   const entries: BlockEntry[] = []
   for (const [index, block] of blocks.entries()) {
     if (block.type === 'paragraph') {
-      entries.push({ paragraph: renderChildren(block.children, context) })
+      entries.push({ paragraph: renderInline(block.children, context) })
     } else {
       const element = renderNode(block, index, context)
       if (element !== null) entries.push({ element })
     }
   }
   return entries
+}
+
+function actionClass(context: MarkdownRenderContext): string | undefined {
+  return context.roleplay === true ? css.action : undefined
+}
+
+/**
+ * Render one block's inline sequence, wrapping quoted dialogue when the
+ * roleplay mode is on. Quote state is carried across the sequence rather than
+ * per text node, so a run spanning other inline nodes ("hello **world**")
+ * wraps them all; it never crosses out of the block.
+ */
+function renderInline(
+  nodes: readonly Md.RootContent[],
+  context: MarkdownRenderContext,
+): ReactNode[] {
+  if (context.roleplay !== true) return renderChildren(nodes, context)
+  const atoms: { node: ReactNode; mark: QuoteMark | null }[] = []
+  for (const [index, node] of nodes.entries()) {
+    if (node.type === 'text') {
+      for (const part of splitQuoteMarks(node.value)) {
+        if (typeof part === 'string') atoms.push({ node: part, mark: null })
+        else atoms.push({ node: part.mark, mark: part })
+      }
+      continue
+    }
+    atoms.push({ node: renderNode(node, index, context), mark: null })
+  }
+  const runs = matchDialogueRuns(atoms.map(atom => atom.mark))
+  const rendered: ReactNode[] = []
+  let run: ReactNode[] | null = null
+  let closeAt = -1
+  for (const [index, atom] of atoms.entries()) {
+    if (run === null) {
+      const close = runs.get(index)
+      if (close === undefined) {
+        rendered.push(atom.node)
+        continue
+      }
+      closeAt = close
+      run = [atom.node]
+      continue
+    }
+    run.push(atom.node)
+    if (index !== closeAt) continue
+    rendered.push(<span key={`dialogue-${index}`} className={css.dialogue}>{run}</span>)
+    run = null
+  }
+  return rendered
 }
 
 function renderChildren(
@@ -207,7 +264,7 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
     case 'text':
       return node.value
     case 'paragraph':
-      return <p key={key}>{renderChildren(node.children, context)}</p>
+      return <p key={key}>{renderInline(node.children, context)}</p>
     case 'heading':
       return createElement(`h${node.depth}`, { key }, ...renderChildren(node.children, context))
     case 'blockquote':
@@ -222,9 +279,9 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
       // The replaced pipeline emitted a newline text node after each <br>.
       return <Fragment key={key}><br />{'\n'}</Fragment>
     case 'strong':
-      return <strong key={key}>{renderChildren(node.children, context)}</strong>
+      return <strong key={key} className={actionClass(context)}>{renderChildren(node.children, context)}</strong>
     case 'emphasis':
-      return <em key={key}>{renderChildren(node.children, context)}</em>
+      return <em key={key} className={actionClass(context)}>{renderChildren(node.children, context)}</em>
     case 'delete':
       return <del key={key}>{renderChildren(node.children, context)}</del>
     case 'inlineCode': {

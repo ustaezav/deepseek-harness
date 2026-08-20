@@ -65,6 +65,7 @@
    render stays static. */
 .railIn .iconButton,
 .railIn .newSession,
+.railIn .sectionsArea,
 .railIn .regionArea {
   animation: rail-in 150ms var(--ds-ease-in-out) backwards;
 }
@@ -224,6 +225,21 @@
 /* Region seat: always mounted so the foot never moves. Its trailing margin
    cancels the wide shell inset so the nested scrollbar can sit at the sidebar
    edge; the browser restores that inset inside its own rows. */
+/* Standing sections take their content's height and never the region's:
+   the browsing list below keeps the flexible track, so a tall section
+   scrolls inside itself rather than pushing the list out of the column. */
+.sectionsArea {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-height: 40%;
+  overflow: hidden;
+}
+
+.sectionsArea:empty {
+  display: none;
+}
+
 .regionArea {
   flex: 1;
   min-height: 0;

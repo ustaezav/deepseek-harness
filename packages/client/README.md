@@ -22,6 +22,10 @@ The browser side of the dsh web GUI: shell boot, browser-host communication, sha
 | [`ui-layout/`](ui-layout/README.md) | Arranges the main application regions. |
 | [`ui-sidebar/`](ui-sidebar/README.md) | Presents workspace and session navigation. |
 | [`ui-workspace/`](ui-workspace/README.md) | Provides workspace selection and creation surfaces. |
+| [`ui-roleplay-library/`](ui-roleplay-library/README.md) | Authors character cards and lorebooks in a full-frame library page. |
+| [`ui-roleplay-session/`](ui-roleplay-session/README.md) | Chooses this session's character, lorebooks, skills, and instruction override. |
+| [`ui-roleplay-scene/`](ui-roleplay-scene/README.md) | Shows the session's standing scene and badges each recorded change in the transcript. |
+| [`ui-roleplay-compose/`](ui-roleplay-compose/README.md) | Turns on the roleplay prose variant so dialogue and action render distinctly. |
 | [`ui-conversation/`](ui-conversation/README.md) | Presents the active conversation and its input surface. |
 | [`ui-tool/`](ui-tool/README.md) | Composes Tool call trees and keyed per-Tool views. |
 | [`ui-workflow-run/`](ui-workflow-run/README.md) | Replays durable workflow runs as nested Chat disclosures with live-only child navigation. |

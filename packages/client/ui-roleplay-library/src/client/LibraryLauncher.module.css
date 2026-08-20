@@ -1,0 +1,9 @@
+.launcher {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.rail {
+  justify-content: center;
+}

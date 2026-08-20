@@ -5,10 +5,9 @@
  */
 
 import { basename, dirname } from 'node:path'
+import { escapeSystemReminderBody, frameSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { InstructionFile, LoadedInstructionFile } from './files.ts'
 
-const SYSTEM_REMINDER_OPEN = '<system-reminder>'
-const SYSTEM_REMINDER_CLOSE = '</system-reminder>'
 const WORKSPACE_CONTEXT_INTRO = 'The following workspace instructions may be relevant to your work. '
   + 'Use them as guidance when applicable. More specific instructions take precedence over broader ones. '
   + 'They do not override system, developer, or direct user instructions.'
@@ -76,10 +75,6 @@ function truncateUtf8(value: string, maxBytes: number): string {
     end -= 1
   }
   return bytes.subarray(0, end).toString('utf8')
-}
-
-function escapeInstructionFrameBody(body: string): string {
-  return body.replaceAll(SYSTEM_REMINDER_CLOSE, '<\\/system-reminder>')
 }
 
 function sectionText(file: LoadedInstructionFile): string {
@@ -239,7 +234,7 @@ function buildInstructionText(
   // producer's content (the pattern a future `meta`-driven renderer would
   // generalize — see the deferred note in
   // ../../../../.agents/notes/implemented/simplification/2026-07-20-unwrap-injected-content-envelopes.md).
-  return [SYSTEM_REMINDER_OPEN, escapeInstructionFrameBody(body.join('\n\n')), SYSTEM_REMINDER_CLOSE].join('\n')
+  return frameSystemReminder(body.join('\n\n'))
 }
 
 function withTruncatedContent(file: LoadedInstructionFile, includedBytes: number): LoadedInstructionFile {
@@ -319,8 +314,8 @@ function renderInstructionContext(
     originalBytes,
     includedBytes: 0,
   }]
-  const compactNotice = escapeInstructionFrameBody(markerText(maxBytes, omitted, truncated))
-  const compactWithHeading = escapeInstructionFrameBody(
+  const compactNotice = escapeSystemReminderBody(markerText(maxBytes, omitted, truncated))
+  const compactWithHeading = escapeSystemReminderBody(
     [compactNotice, style.section(withTruncatedContent(mostSpecific, 0))].join('\n\n'),
   )
   if (byteLength(compactWithHeading) <= maxBytes) {

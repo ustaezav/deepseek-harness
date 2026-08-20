@@ -3,9 +3,10 @@
  * layout-owned `sidebar` slot, plus the holes this shell declares. The shell
  * owns column geometry (fold state machine, brand row, New Session);
  * everything between the section header and the list bottom is the
- * `sidebar.workspaces` registrant's (ui-workspace), and the foot is the
- * `sidebar.settings` registrant's (ui-settings), followed by optional footer
- * actions in `sidebar.footer.action`.
+ * `sidebar.workspaces` registrant's (ui-workspace), preceded by any standing
+ * `sidebar.sections` entries, and the foot is the `sidebar.settings`
+ * registrant's (ui-settings), followed by optional footer actions in
+ * `sidebar.footer.action`.
  */
 import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 // Type-only: pulls ui-layout's SlotMap merge (the 'sidebar' entry) into every
@@ -23,6 +24,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      */
     'sidebar.workspaces': { kind: 'single'; scope: 'root'; owner: SidebarSectionOwnerProps }
     /**
+     * Standing sections above the browsing region: entries render by ascending
+     * `order`, each drawing its own wide row and its own rail icon from the
+     * column state. Declared by this package's 'sidebar' entry; a general
+     * contribution point, so an entry brings its own data and its own copy and
+     * the shell learns nothing about what it holds. An empty list renders
+     * nothing and costs no height.
+     */
+    'sidebar.sections': { kind: 'list'; scope: 'root'; owner: SidebarSectionOwnerProps }
+    /**
      * The settings seat at the sidebar foot. Declared by this package's
      * 'sidebar' entry; ui-settings registers its trigger row + modal panel.
      * The sidebar passes only its column state — it holds no settings state.
@@ -37,8 +47,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 /**
- * Owner share of the browser hole — the only facts crossing the shell/region
- * boundary. Business data and actions arrive through the region's own inject.
+ * Owner share of the browser hole and of every standing section — the only
+ * facts crossing the shell/region boundary. Business data and actions arrive
+ * through the region's own inject.
  */
 export interface SidebarSectionOwnerProps {
   /** Shell fold-state output: wide renders the full browser, rail the icon column. */
@@ -85,5 +96,5 @@ export type SidebarRootInjected = {
  */
 export type SidebarRootComponentProps =
   PropsRuntime<'sidebar'>
-  & PropsRenderSlots<'sidebar.workspaces' | 'sidebar.settings' | 'sidebar.footer.action'>
+  & PropsRenderSlots<'sidebar.sections' | 'sidebar.workspaces' | 'sidebar.settings' | 'sidebar.footer.action'>
   & SidebarRootInjected & PropsLocale<'sidebar'>

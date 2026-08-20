@@ -29,6 +29,15 @@ import type { Scope } from '@deepseek-ai/dsh-scope'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import type { EpochHeader, RequestContext, Session, SessionId, TurnEndReason, UserMessage } from '@deepseek-ai/dsh-session'
 import { canonicalHeader, headerEquals } from '@deepseek-ai/dsh-session'
+
+/**
+ * The highest turn the session log already holds.
+ * @param session - the agent's session.
+ * @returns the last opened turn, or 0 for a log with no turn.
+ */
+function lastTurnOf(session: Session): number {
+  return session.events.findLast(event => event.type === 'turn/start')?.data.turn ?? 0
+}
 import { joinContextSections, renderContextSections, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import type { PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 import type { Context } from '@deepseek-ai/cordis'
@@ -89,8 +98,7 @@ export class ReactLoopAgent implements Agent {
       discarded: (message) => { this.dispatch.emit('agent/inbox/discarded', { message }) },
       claimed: (message, turn) => { this.dispatch.emit('agent/inbox/claimed', { message, turn }) },
     })
-    const lastTurn = session.events.findLast(event => event.type === 'turn/start')?.data.turn ?? 0
-    this.phase = { kind: 'idle', lastTurn }
+    this.phase = { kind: 'idle', lastTurn: lastTurnOf(session) }
     this.scope = createScope(loopCtx, this)
     this.ctx = this.scope.ctx.extend({ agent: this })
     this.runtimeContext = new RuntimeContextProjection(this.ctx, session)
@@ -185,7 +193,10 @@ export class ReactLoopAgent implements Agent {
     this.setPhase({
       kind: 'running',
       abort: new AbortController(),
-      turn: this.phase.lastTurn,
+      // Re-read rather than trust the idle phase: a plugin may append a whole
+      // turn between runs (the roleplay greeting is one), and numbering the
+      // next turn off a cached count would reuse a turn the log already holds.
+      turn: lastTurnOf(this.session),
       step: 0,
       wakeRequested: false,
     })

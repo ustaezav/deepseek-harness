@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-19-card-embedded-lorebook-import.md
+2026-08-19-card-embedded-lorebook-import.md: b55bb66791848c21d12f83a25666f852764b90b2
+2026-08-19-card-embedded-lorebook-import.zh.md: 60a77b56e64f177ec40f2a9f88cc63fc892cf8aa

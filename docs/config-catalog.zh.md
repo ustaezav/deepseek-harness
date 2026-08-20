@@ -1463,6 +1463,124 @@ export interface Config {
 
 来源：[`packages/guard/repeat-tool-reminder/src/index.ts:28`](../packages/guard/repeat-tool-reminder/src/index.ts)
 
+<a id="deepseek-aidsh-roleplay-prompt"></a>
+
+## `@deepseek-ai/dsh-roleplay-prompt`
+
+需要：`systemPrompt` · `characterLibrary` · `roleplayConfig` · `tools`
+
+```ts config-catalog
+/** Plugin config: how this composition prompts a roleplay session, not which card it plays. */
+export interface Config {
+  /** Suppress dynamic runtime-context snapshots for this agent scope. */
+  includeRuntimeContext?: boolean
+  /** How many trailing messages a request scans for lorebook keys. */
+  scanDepth: number
+  /**
+   * How a key is matched. `word` for space-separated scripts, `substring` for
+   * scripts that write without spaces; see {@link MatchMode}.
+   */
+  matchMode: MatchMode
+  /** Ceiling on entries injected into one request; exceeding it fails the assembly. */
+  maxInjectedEntries: number
+  /** Ceiling on total injected characters; exceeding it fails the assembly. */
+  maxInjectedChars: number
+  /**
+   * Append the composer's input-marks paragraph to the ruleset. Turn this on
+   * exactly when the composition also ships the browser plugin that writes
+   * them: the paragraph is dead weight in a deployment whose users cannot
+   * produce a mark, and the marks are unreadable in one that ships them
+   * without it.
+   */
+  inputMarks?: boolean
+}
+
+/**
+ * How an entry's keys are matched against recent conversation text.
+ *
+ * `word` requires the key to stand alone, which is what stops `art` matching
+ * `Bartholomew`. It is defined by the absence of a letter, digit or underscore
+ * on either side, so a script that writes without spaces — Chinese, Japanese,
+ * Thai — never satisfies it and must select `substring` instead. One mode does
+ * not fit both, which is why this is a stated choice rather than a default.
+ */
+export type MatchMode = 'word' | 'substring'
+```
+
+来源：[`packages/roleplay/prompt/src/index.ts:140`](../packages/roleplay/prompt/src/index.ts)
+
+<a id="deepseek-aidsh-roleplay-scene"></a>
+
+## `@deepseek-ai/dsh-roleplay-scene`
+
+需要：`tools`
+
+```ts config-catalog
+/** Plugin config: how much scene a deployment allows, and how hard it nudges. */
+export interface Config {
+  /**
+   * Ceiling on entries in one session's scene. Deployment-varying: it trades
+   * how much standing state a long roleplay may carry against the tokens that
+   * state costs when the model reads it back. A call that would exceed it is
+   * rejected with the ceiling named, never silently dropped.
+   */
+  maxEntries: number
+  /**
+   * Assistant-reply counts, since the last scene write, at which the model is
+   * reminded that the scene is its own to maintain.
+   *
+   * The scene enters the conversation ONCE, so in a long session the
+   * instruction to keep it current scrolls out of the model's attention long
+   * before the scene stops changing, and the state silently goes stale. Each
+   * threshold fires one reminder; the streak resets on any scene write, so a
+   * model that complies is never nagged and one that does not is nudged a
+   * bounded number of times rather than on every step.
+   *
+   * Deployment-varying: it trades staleness against both tokens and the
+   * history every reminder permanently adds. An empty list turns the reminders
+   * off, which suits a deployment whose sessions are short enough that the
+   * opening block is still in view.
+   */
+  staleReminderReplies?: number[]
+  /**
+   * End the agent's turn after a scene write the model already narrated,
+   * instead of taking another step.
+   *
+   * True suits an interactive roleplay, where one user message should draw one
+   * reply: a scene write confirms and nothing more, so a further step only
+   * produces a second unprompted reply. False suits an automation that drives
+   * the loop itself and wants the write folded into a longer run.
+   */
+  endTurnAfterWrite?: boolean
+}
+```
+
+来源：[`packages/roleplay/scene/src/index.ts:74`](../packages/roleplay/scene/src/index.ts)
+
+<a id="deepseek-aidsh-roleplay-session-config"></a>
+
+## `@deepseek-ai/dsh-roleplay-session-config`
+
+需要：`characterLibrary`
+
+```ts config-catalog
+/** Plugin config: how this composition addresses the person playing. */
+export interface Config {
+  /**
+   * The display name card text's `{{user}}` macro stands for. Deployment-varying:
+   * a personal deployment writes its own name, a shared one writes a neutral
+   * label, and the choice is visible in every card that addresses the user.
+   *
+   * It lives here rather than on the prompt row because the selection service
+   * also writes card text into the log (the seeded greeting), and the two
+   * surfaces must address the same person by the same name.
+   */
+  userName: string
+}
+```
+
+来源：[`packages/roleplay/session-config/src/index.ts:181`](../packages/roleplay/session-config/src/index.ts)
+
 <a id="deepseek-aidsh-sandbox-local"></a>
 
 ## `@deepseek-ai/dsh-sandbox-local`
@@ -3048,6 +3166,10 @@ export interface Config {
 - `@deepseek-ai/dsh-client-ui-model-selection`（[`packages/client/ui-model-selection/src/index.ts`](../packages/client/ui-model-selection/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-permission-presets`（[`packages/client/ui-permission-presets/src/index.ts`](../packages/client/ui-permission-presets/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-plan`（[`packages/client/ui-plan/src/index.ts`](../packages/client/ui-plan/src/index.ts)）
+- `@deepseek-ai/dsh-client-ui-roleplay-compose`（[`packages/client/ui-roleplay-compose/src/index.ts`](../packages/client/ui-roleplay-compose/src/index.ts)）
+- `@deepseek-ai/dsh-client-ui-roleplay-library`（[`packages/client/ui-roleplay-library/src/index.ts`](../packages/client/ui-roleplay-library/src/index.ts)）
+- `@deepseek-ai/dsh-client-ui-roleplay-scene`（[`packages/client/ui-roleplay-scene/src/index.ts`](../packages/client/ui-roleplay-scene/src/index.ts)）
+- `@deepseek-ai/dsh-client-ui-roleplay-session`（[`packages/client/ui-roleplay-session/src/index.ts`](../packages/client/ui-roleplay-session/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-settings`（[`packages/client/ui-settings/src/index.ts`](../packages/client/ui-settings/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-settings-general`（[`packages/client/ui-settings-general/src/index.ts`](../packages/client/ui-settings-general/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-settings-models`（[`packages/client/ui-settings-models/src/index.ts`](../packages/client/ui-settings-models/src/index.ts)）
@@ -3075,6 +3197,8 @@ export interface Config {
 - `@deepseek-ai/dsh-host-plugin-inventory` — 需要 `loader`（[`packages/host/plugin-inventory/src/index.ts`](../packages/host/plugin-inventory/src/index.ts)）
 - `@deepseek-ai/dsh-llm`（[`packages/llm/llm/src/index.ts`](../packages/llm/llm/src/index.ts)）
 - `@deepseek-ai/dsh-lsp`（[`packages/lsp/lsp/src/index.ts`](../packages/lsp/lsp/src/index.ts)）
+- `@deepseek-ai/dsh-roleplay-character` — 需要 `storageDomain`（[`packages/roleplay/character/src/index.ts`](../packages/roleplay/character/src/index.ts)）
+- `@deepseek-ai/dsh-roleplay-character-sillytavern` — 需要 `characterLibrary`（[`packages/roleplay/character-sillytavern/src/index.ts`](../packages/roleplay/character-sillytavern/src/index.ts)）
 - `@deepseek-ai/dsh-schedule` — 需要 `agents` · `sessions` · `tools` · `sessionPersistence`（[`packages/schedule/schedule/src/index.ts`](../packages/schedule/schedule/src/index.ts)）
 - `@deepseek-ai/dsh-session`（[`packages/core/session/src/index.ts`](../packages/core/session/src/index.ts)）
 - `@deepseek-ai/dsh-session-checkpoint-policy` — 需要 `llm` · `sessionPersistence` · `sessions` · `tools`（[`packages/session/session-checkpoint-policy/src/index.ts`](../packages/session/session-checkpoint-policy/src/index.ts)）

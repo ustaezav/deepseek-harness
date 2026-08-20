@@ -1,0 +1,3 @@
+name: 角色扮演模式
+description: 以角色卡驱动身份的对话 Agent，场景状态随会话日志留存。
+order: 4

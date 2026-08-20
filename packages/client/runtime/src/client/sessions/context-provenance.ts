@@ -86,6 +86,18 @@ export function contextProvenance(source: unknown): ContextProvenanceView {
     // A user-explicit skill invocation names the skill it injected.
     case 'skill-invocation':
       return { role: 'inject', label: readString(record, 'name') ?? kind }
+    // The character a roleplay session plays; the card id is what the record
+    // durably carries, and it is what a person recognizes the row by.
+    case 'roleplay-character':
+      return { role: 'inject', label: readString(record, 'characterId') ?? kind }
+    // The scene block carries no identity of its own — there is one scene per
+    // session — so it is named for what it is.
+    case 'roleplay-scene':
+      return { role: 'inject', label: 'Scene' }
+    // Lore names the lorebooks it drew from rather than the entries, which are
+    // author-internal ids a reader would not recognize.
+    case 'roleplay-lore':
+      return { role: 'inject', label: joined([...new Set(collect(record, 'entries', 'lorebookId'))]) ?? kind }
     // Documented default arm of the merge-extensible source map: an unknown
     // producer still identifies itself by its own durable kind.
     default:

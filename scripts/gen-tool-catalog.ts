@@ -6,8 +6,9 @@
  * `.agents/notes/implemented/process/2026-07-02-tool-schema-catalog.md`.
  */
 
-import { globSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { globSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join, resolve } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import type { ToolSchema } from '@deepseek-ai/dsh-llm'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
@@ -58,12 +59,31 @@ import * as ToolSkill from '@deepseek-ai/dsh-tool-skill'
 import * as ToolSessionQuery from '@deepseek-ai/dsh-tool-session-query'
 import * as ToolTasks from '@deepseek-ai/dsh-tool-jobs'
 import * as ToolTodo from '@deepseek-ai/dsh-tool-todo'
+import Storage from '@deepseek-ai/dsh-storage'
+import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
+import * as StorageJson from '@deepseek-ai/dsh-storage-json'
+import CharacterLibraryStore from '@deepseek-ai/dsh-roleplay-character'
+import RoleplaySessionConfigService from '@deepseek-ai/dsh-roleplay-session-config'
+import * as RoleplayPrompt from '@deepseek-ai/dsh-roleplay-prompt'
+import * as RoleplayScene from '@deepseek-ai/dsh-roleplay-scene'
 import * as ToolSubagent from '@deepseek-ai/dsh-tool-subagent'
 import * as ToolWeb from '@deepseek-ai/dsh-tool-web'
 import VmWorkflowEngine from '@deepseek-ai/dsh-workflow-worker-thread'
 import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
 import * as ToolWorkflow from '@deepseek-ai/dsh-tool-workflow'
 import { githubSlug } from './verify-md-links.ts'
+
+/**
+ * A throwaway storage root for the roleplay library mount.
+ *
+ * The library is a durable service and its backend wants a real directory,
+ * while this generator only reads the tool schemas the row registers and
+ * writes nothing into it.
+ * @returns an empty temporary directory path.
+ */
+function roleplayCatalogRoot(): string {
+  return mkdtempSync(join(tmpdir(), 'dsh-tool-catalog-roleplay-'))
+}
 
 /** Attachment seam marker that makes the attachments-conditional `read_image` schema harvestable. */
 class CatalogAttachmentStore extends AttachmentStore {
@@ -354,6 +374,40 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
     note:
       'create, edit, pause, and resume require direct-human root authority; complete and blocked also accept the exact current goal round. The default blocked lower bound is three admitted rounds.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-roleplay-scene',
+    dir: 'roleplay-scene',
+    source: 'packages/roleplay/scene/src/index.ts',
+    requires: ['ctx.tools'],
+    writes: ['tool/call', 'scene/set or scene/remove', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(RoleplayScene, { maxEntries: 40 })
+    },
+    note:
+      'Standing roleplay scene state, edited one subject at a time, and read back with `scene_read`. `scene_set` replaces the entry its `id` names and rejects a new entry past `maxEntries`; `scene_remove` rejects an id absent from the current scene, while the projection tolerates one so a replayed log never diverges. All three reject an owner-less call, and the writers reject `{{` in model-written text so both writers of a scene accept the same vocabulary. The scene is not a prompt section: it enters the conversation once as a logged context message, and `scene_read` is how the model recovers it.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-roleplay-prompt',
+    dir: 'roleplay-prompt',
+    source: 'packages/roleplay/prompt/src/index.ts',
+    requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.characterLibrary', 'ctx.roleplayConfig'],
+    writes: ['tool/call', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(Storage)
+      await ctx.plugin(StorageJson, { root: roleplayCatalogRoot() })
+      await ctx.plugin(StorageDomain, { backend: 'json' })
+      await ctx.plugin(CharacterLibraryStore)
+      await ctx.plugin(RoleplaySessionConfigService, { userName: 'you' })
+      await ctx.plugin(RoleplayPrompt, {
+        scanDepth: 8,
+        matchMode: 'word',
+        maxInjectedEntries: 16,
+        maxInjectedChars: 8000,
+      })
+    },
+    note:
+      'The roleplay ruleset is the whole system prompt of a roleplay session, so the character is not in it: the card enters the conversation as a logged context message ahead of the greeting. `card_read` answers from the most recent such block rather than from the library, because the library record is mutable and the logged block is what the session established. It rejects an owner-less call, and answers a plain statement rather than an error when the session plays no card.',
   },
   {
     pkg: '@deepseek-ai/dsh-schedule',

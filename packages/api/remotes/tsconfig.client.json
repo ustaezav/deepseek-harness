@@ -22,7 +22,6 @@
     },
     {
       "path": "../../credentials/credentials"
-
     },
     {
       "path": "../../extensions/cordis-host-runner"
@@ -44,6 +43,15 @@
     },
     {
       "path": "../../preset/agent-presets"
+    },
+    {
+      "path": "../../roleplay/character"
+    },
+    {
+      "path": "../../roleplay/character-sillytavern"
+    },
+    {
+      "path": "../../roleplay/session-config"
     },
     {
       "path": "../../settings/settings"
