@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The two contributions this plugin makes: the chat view's prose variant and
  * the composer's mark source. Both are present while the fiber lives and gone

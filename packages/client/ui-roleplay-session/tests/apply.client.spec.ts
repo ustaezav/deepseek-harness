@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The plugin body: what it registers, that the registration waits on the view
  * ring's declaration rather than on apply order, that its injected face

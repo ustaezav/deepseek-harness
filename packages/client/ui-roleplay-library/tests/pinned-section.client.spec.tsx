@@ -4,7 +4,7 @@
 // host to play that card.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-web-react'
+import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { PinnedSection, resolvePinned } from '../src/client/PinnedSection.tsx'
 import { createPinStore } from '../src/client/pins.ts'

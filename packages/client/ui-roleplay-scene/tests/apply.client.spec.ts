@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The plugin body: the two registrations it makes, that each waits on its
  * host slot's declaration rather than on apply order, that the injected face
