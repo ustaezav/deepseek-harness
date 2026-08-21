@@ -41,6 +41,8 @@ async function bench() {
     getLorebook: vi.fn(async () => ok(null)),
     putLorebook: vi.fn(async (book: unknown) => ok(book)),
     deleteLorebook: vi.fn(async () => ok(true)),
+    listMemories: vi.fn(async (_id: string) => ok([{ id: 'm1', kind: 'summary' }])),
+    deleteMemory: vi.fn(async (_id: string) => ok(true)),
   }
   // `remote` must be a real Service for the dotted `remote.characterLibrary`
   // injection to resolve, exactly as the Client assembly mounts it.
@@ -58,6 +60,7 @@ async function bench() {
       ok({ filename: 'harbour.json', mediaType: 'application/json', base64: 'e30=' })),
   }
   const roleplayConfig = {
+    memoryCeilings: vi.fn(async () => ok({ maxInjectedMemories: 40, maxInjectedChars: 12_000 })),
     get: vi.fn(async () => ok<Selection | null>({
       characterId: null, lorebookIds: ['harbour'], rulesetEnabled: true, rulesetOverride: 'stay in character',
     })),
@@ -368,5 +371,45 @@ describe('ui-roleplay-library interchange face', () => {
     b.codec.importCard.mockImplementationOnce(async () => failed('unsupported character card') as never)
     await expect(injectedFace(b.slots).importCard('QUJD', 'json'))
       .rejects.toThrow('unsupported character card')
+  })
+})
+
+describe('the memory face', () => {
+  it('reads one character memories through the library Remote', async () => {
+    const b = await bench()
+    declare(b.slots)
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+
+    expect(await injectedFace(b.slots).listMemories('mira')).toEqual([{ id: 'm1', kind: 'summary' }])
+    expect(b.library.listMemories).toHaveBeenCalledWith('mira')
+  })
+
+  it('deletes one memory through the library Remote, discarding the existed flag', async () => {
+    const b = await bench()
+    declare(b.slots)
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+
+    // The face drops the Host's existed flag: a delete either happened or
+    // rejected, and the page shows neither a boolean nor a distinction.
+    await injectedFace(b.slots).deleteMemory('m1')
+    expect(b.library.deleteMemory).toHaveBeenCalledWith('m1')
+  })
+
+  it('reads the ceilings from the Host rather than carrying numbers in the bundle', async () => {
+    const b = await bench()
+    declare(b.slots)
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+
+    expect(await injectedFace(b.slots).memoryCeilings())
+      .toEqual({ maxInjectedMemories: 40, maxInjectedChars: 12_000 })
+  })
+
+  it('rejects with the Host message when a memory read fails', async () => {
+    const b = await bench()
+    declare(b.slots)
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    b.library.listMemories.mockImplementationOnce(async () => failed('no such character') as never)
+
+    await expect(injectedFace(b.slots).listMemories('ghost')).rejects.toThrow('no such character')
   })
 })

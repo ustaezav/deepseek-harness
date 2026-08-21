@@ -20,7 +20,7 @@ import {
   expandCardMacros,
   renderCardContext,
 } from '@deepseek-ai/dsh-roleplay-character'
-import type { CharacterCard } from '@deepseek-ai/dsh-roleplay-character'
+import type { CharacterCard, InjectableMemory } from '@deepseek-ai/dsh-roleplay-character'
 import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { foldScene, renderSceneContext, reseedEvents, seedEvents } from '@deepseek-ai/dsh-roleplay-scene'
 import type { RoleplaySceneSource, SceneEntry } from '@deepseek-ai/dsh-roleplay-scene'
@@ -189,11 +189,27 @@ export interface Config {
    * surfaces must address the same person by the same name.
    */
   userName: string
+  /**
+   * Ceiling on how many memories one character block may carry. Breaching it
+   * fails the whole selection rather than trimming to fit: dropping memories
+   * silently would leave the model missing part of who the character is with
+   * nothing in the transcript to explain it, while a raised ceiling or a
+   * deleted memory is something a person can act on in the library page.
+   */
+  maxInjectedMemories: number
+  /**
+   * Ceiling on total characters of rendered memory text one character block
+   * may carry. Characters, not tokens — the same imprecision the scene path's
+   * ceilings carry, recorded rather than fixed here.
+   */
+  maxInjectedChars: number
 }
 
 /** Runtime schema for the selection row. */
 export const Config: ZodType<Config> = z.object({
   userName: z.string(),
+  maxInjectedMemories: z.number().int().min(1),
+  maxInjectedChars: z.number().int().min(1),
 })
 
 /**
@@ -208,6 +224,12 @@ export class RoleplaySessionConfigService extends TypertRemoteService {
   /** The display name `{{user}}` stands for in every card text this deployment renders. */
   readonly userName: string
 
+  /** Ceiling on memories one character block may carry; see {@link Config.maxInjectedMemories}. */
+  readonly maxInjectedMemories: number
+
+  /** Ceiling on rendered memory characters one character block may carry; see {@link Config.maxInjectedChars}. */
+  readonly maxInjectedChars: number
+
   /**
    * @param ctx - Host context carrying the character library.
    * @param config - the row's user-facing naming policy.
@@ -215,6 +237,8 @@ export class RoleplaySessionConfigService extends TypertRemoteService {
   constructor(ctx: Context, config: Config) {
     super(ctx, 'roleplayConfig')
     this.userName = config.userName
+    this.maxInjectedMemories = config.maxInjectedMemories
+    this.maxInjectedChars = config.maxInjectedChars
     // The unit child activates only when a projection registry is composed
     // (headless assemblies without the seam stay unaffected). Standing-state
     // fold: the latest whole selection, never cleared by a new turn, because a
@@ -260,6 +284,31 @@ export class RoleplaySessionConfigService extends TypertRemoteService {
   @Remote('set')
   set(session: Session, config: RoleplayConfig): RoleplayConfig {
     return this.commit(session, config)
+  }
+
+  /**
+   * The memory-injection ceilings this deployment configured.
+   *
+   * The FIRST Remote in this repository to read a plugin `Config` field out to
+   * the browser, and it is a decision rather than a precedent to cite: the
+   * lorebook path has identically shaped ceilings with no browser readout, and
+   * `get` returns session-scoped selection data, not plugin config.
+   *
+   * It exists because breaching a ceiling fails the WHOLE selection rather than
+   * trimming to fit, and a hard failure is only defensible if the person could
+   * see it coming. The alternative — relying on the failure message alone — is
+   * reactive: the number is learned by hitting the wall. The library page shows
+   * a character's count against these values instead of hardcoding numbers that
+   * live in `cordis.yml`, which would be the hardcoded-tunable failure wearing
+   * a different costume.
+   * @returns both configured ceilings.
+   */
+  @Remote('memoryCeilings')
+  memoryCeilings(): { maxInjectedMemories: number; maxInjectedChars: number } {
+    return {
+      maxInjectedMemories: this.maxInjectedMemories,
+      maxInjectedChars: this.maxInjectedChars,
+    }
   }
 
   /**
@@ -341,13 +390,19 @@ export class RoleplaySessionConfigService extends TypertRemoteService {
     const priorCardSelections = countCardSelections(session.events)
     const foldedScene = foldScene(session.events)
     const priorEvents = [...session.events]
-    const opening = recorded.characterId === null
+    const playing = foldRoleplayConfig(priorEvents)?.characterId ?? null
+    // Only a change of character opens anything. A selection that keeps the
+    // same card and moves a lorebook or the ruleset injects no blocks: the
+    // standing pair still describes this session truthfully, and re-appending
+    // it would spend context telling the model that a character and a scene
+    // were replaced when neither was.
+    const opening = recorded.characterId === null || recorded.characterId === playing
       ? null
       : this.prepareOpening(CharacterId(recorded.characterId), foldedScene, priorEvents, priorCardSelections)
     session.append('roleplay/config', recorded)
     if (opening !== null) {
       for (const data of opening.scene) session.append('scene/set', data)
-      appendCardContext(session, opening.card, this.userName, priorCardSelections > 0)
+      appendCardContext(session, opening.card, opening.memories, this.userName, priorCardSelections > 0)
       appendSceneContext(session, foldScene(session.events), false)
       if (opening.greeting !== null) speakGreeting(session, opening.greeting)
     }
@@ -369,13 +424,64 @@ export class RoleplaySessionConfigService extends TypertRemoteService {
     foldedScene: SceneEntry[],
     priorEvents: readonly SessionEvent[],
     priorCardSelections: number,
-  ): { card: CharacterCard; scene: ReturnType<typeof seedEvents>; greeting: GreetingTurn | null } {
+  ): {
+    card: CharacterCard
+    memories: InjectableMemory[]
+    scene: ReturnType<typeof seedEvents>
+    greeting: GreetingTurn | null
+  } {
     const card = this.requireCard(id)
     return {
       card,
+      memories: this.injectableMemories(card),
       scene: seedEvents(renderedScene(card, this.userName), foldedScene, priorCardSelections),
       greeting: greetingTurn(card, priorEvents, priorCardSelections, this.userName),
     }
+  }
+
+  /**
+   * The memories one card selection renders into its character block: the
+   * character's own, minus the audit records, macro-expanded, and within both
+   * ceilings.
+   *
+   * Every failure here is a throw, and every one of them happens inside
+   * {@link RoleplaySessionConfigService.prepareOpening} — before the first
+   * append — for the reason that method exists.
+   *
+   * The `{{` check is re-run at injection even though the extraction's apply
+   * path already ran it at write: a memory could have been stored before that
+   * rule existed or by a future writer, and a session that cannot render its
+   * own character block must fail at `set()` rather than at every later
+   * assembly.
+   * @param card - the selected card, supplying `{{char}}` and the failure's subject.
+   * @returns the memories to render, in the library's stable order.
+   * @throws TypeError when a memory carries an unresolvable `{{` group.
+   * @throws RangeError when either ceiling is breached, naming it and the count.
+   */
+  private injectableMemories(card: CharacterCard): InjectableMemory[] {
+    const injectable = this.ctx.characterLibrary
+      .peekMemories(card.id)
+      .filter((memory): memory is InjectableMemory => memory.kind !== 'card-edit')
+      .map(memory => expandedMemory(memory, card, this.userName))
+    if (injectable.length > this.maxInjectedMemories) {
+      throw new RangeError(
+        `roleplay config: maxInjectedMemories is ${this.maxInjectedMemories} but character card `
+        + `'${card.id}' owns ${injectable.length} injectable memories; `
+        + 'delete some in the character library to select this card',
+      )
+    }
+    const chars = injectable.reduce(
+      (total, memory) => total + memory.title.length + memory.content.length,
+      0,
+    )
+    if (chars > this.maxInjectedChars) {
+      throw new RangeError(
+        `roleplay config: maxInjectedChars is ${this.maxInjectedChars} but character card `
+        + `'${card.id}' owns ${chars} characters of memory text; `
+        + 'delete some in the character library to select this card',
+      )
+    }
+    return injectable
   }
 
   /**
@@ -431,6 +537,42 @@ function renderedScene(card: CharacterCard, userName: string): SceneEntry[] {
 }
 
 /**
+ * One memory as it should enter the character block: card macros expanded, and
+ * any `{{` group left over rejected.
+ *
+ * A memory is written about a specific character and stored durably, so it
+ * takes the route card text takes. A `{{` that nothing expands is text asking
+ * for something no surface supplies, and the failure carries the memory id so
+ * the person can find and delete the record rather than guess which one broke.
+ * @param memory - one stored memory of a kind a character block renders.
+ * @param card - the selected card, supplying `{{char}}`.
+ * @param userName - the display name `{{user}}` stands for.
+ * @returns the memory with its title and content expanded.
+ * @throws TypeError naming the memory and the field carrying the group.
+ */
+function expandedMemory(
+  memory: InjectableMemory,
+  card: CharacterCard,
+  userName: string,
+): InjectableMemory {
+  const expanded = {
+    ...memory,
+    title: expandCardMacros(memory.title, card.name, userName),
+    content: expandCardMacros(memory.content, card.name, userName),
+  }
+  for (const [field, value] of [['title', expanded.title], ['content', expanded.content]] as const) {
+    if (value.includes('{{')) {
+      throw new TypeError(
+        `roleplay config: character memory '${memory.id}' has a \`${field}\` carrying an `
+        + `unresolvable "{{" group (${JSON.stringify(value)}); memory text must be plain prose, `
+        + 'the same rule a card opening scene is held to',
+      )
+    }
+  }
+  return expanded
+}
+
+/**
  * Append one card's description as a context message in the conversation.
  *
  * The card is a conversation message rather than a prompt section because the
@@ -440,12 +582,15 @@ function renderedScene(card: CharacterCard, userName: string): SceneEntry[] {
  * not rewrite what this session established.
  * @param session - the session the block enters.
  * @param card - the selected card.
+ * @param memories - the character's injectable memories, already expanded and
+ * checked against both ceilings.
  * @param userName - the display name `{{user}}` stands for in card text.
  * @param replacing - whether an earlier card block already stands in this log.
  */
 function appendCardContext(
   session: Session,
   card: CharacterCard,
+  memories: readonly InjectableMemory[],
   userName: string,
   replacing: boolean,
 ): void {
@@ -458,7 +603,7 @@ function appendCardContext(
   session.append(
     'user/message',
     createUserMessage({
-      content: [{ type: 'text', text: renderCardContext(card, userName, replacing) }],
+      content: [{ type: 'text', text: renderCardContext(card, memories, userName, replacing) }],
       source,
     }),
     // No `sourceEventSeqs`: the block was authored on a card rather than

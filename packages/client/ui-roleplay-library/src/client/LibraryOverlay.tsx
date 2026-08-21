@@ -49,6 +49,7 @@ export function LibraryOverlay(props: LibraryOverlayProps) {
     t, useStore, actions,
     listCharacters, putCharacter, deleteCharacter,
     listLorebooks, putLorebook, deleteLorebook,
+    listMemories, deleteMemory, memoryCeilings,
     importCard, exportCard, importLorebook, exportLorebook,
     newId, usePins, togglePin, playCharacter,
   } = props
@@ -280,6 +281,7 @@ export function LibraryOverlay(props: LibraryOverlayProps) {
                   .then(() => { actions.closeCharacter() })
               }}
               onCancel={() => { actions.closeCharacter() }}
+              memories={{ listMemories, deleteMemory, memoryCeilings }}
             />
           )}
           {lorebookDraftState !== null && (

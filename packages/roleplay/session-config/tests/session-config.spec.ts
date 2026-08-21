@@ -161,6 +161,91 @@ describe('roleplay selection', () => {
   })
 })
 
+/**
+ * Count the context blocks a selection injected, by the source kind each
+ * carries. Reading the log rather than the rendered text keeps the assertion
+ * about what was injected, not about the wording of an intro.
+ * @param session - the session to read.
+ * @returns how many character and scene blocks the log holds.
+ */
+function injectedBlocks(session: ReturnType<ConfigHarness['session']>): {
+  character: number
+  scene: number
+} {
+  let character = 0
+  let scene = 0
+  for (const event of session.events) {
+    if (event.type !== 'user/message') continue
+    const kind = (event.data as { source?: { kind?: string } }).source?.kind
+    if (kind === 'roleplay-character') character++
+    if (kind === 'roleplay-scene') scene++
+  }
+  return { character, scene }
+}
+
+describe('a selection that does not change the character', () => {
+  it('injects nothing when only the lorebooks change', async () => {
+    const bench = await populated()
+    const session = bench.session('s1')
+    bench.ctx.roleplayConfig.set(session, selection({ characterId: 'mira' }))
+    const opening = injectedBlocks(session)
+
+    bench.ctx.roleplayConfig.set(session, selection({
+      characterId: 'mira',
+      lorebookIds: ['harbour'],
+    }))
+
+    // Attaching a lorebook replaces neither the character nor the scene, so a
+    // block announcing that it does would tell the model something untrue and
+    // spend context saying it.
+    expect(injectedBlocks(session)).toEqual(opening)
+  })
+
+  it('injects nothing when only the ruleset changes', async () => {
+    const bench = await populated()
+    const session = bench.session('s1')
+    bench.ctx.roleplayConfig.set(session, selection({ characterId: 'mira' }))
+    const opening = injectedBlocks(session)
+
+    bench.ctx.roleplayConfig.set(session, selection({
+      characterId: 'mira',
+      rulesetOverride: 'Play it quiet.',
+    }))
+
+    expect(injectedBlocks(session)).toEqual(opening)
+  })
+
+  it('still records the selection it did not inject for', async () => {
+    const bench = await populated()
+    const session = bench.session('s1')
+    bench.ctx.roleplayConfig.set(session, selection({ characterId: 'mira' }))
+
+    const config = selection({ characterId: 'mira', lorebookIds: ['harbour'] })
+    bench.ctx.roleplayConfig.set(session, config)
+
+    // Suppressing the blocks must not suppress the event: the lorebook is
+    // model-visible through the prompt row, so the log has to carry why.
+    expect(foldRoleplayConfig(session.events)).toEqual(config)
+  })
+
+  it('injects a fresh pair when the character actually changes', async () => {
+    const bench = await populated()
+    await bench.ctx.characterLibrary.putCharacter(cardInput({
+      id: CharacterId('teo'), name: 'Teo',
+    }))
+    const session = bench.session('s1')
+    bench.ctx.roleplayConfig.set(session, selection({ characterId: 'mira' }))
+    const opening = injectedBlocks(session)
+
+    bench.ctx.roleplayConfig.set(session, selection({ characterId: 'teo' }))
+
+    expect(injectedBlocks(session)).toEqual({
+      character: opening.character + 1,
+      scene: opening.scene + 1,
+    })
+  })
+})
+
 describe('foldRoleplayConfig', () => {
   it('ignores every event that is not a selection', async () => {
     const bench = await populated()

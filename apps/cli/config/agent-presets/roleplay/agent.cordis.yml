@@ -36,6 +36,9 @@
     matchMode: word
     maxInjectedEntries: 16
     maxInjectedChars: 8000
+    # An entry the model was told about is still in the conversation; listing it
+    # again restates what it can read and reads as lore that changed.
+    loreRepeatTurns: 10
     # On because the web bundle also ships the browser plugin that writes the
     # marks; a headless composition of this preset should turn it off.
     inputMarks: true

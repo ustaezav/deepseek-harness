@@ -11,6 +11,7 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../roleplay/character" },
+    { "path": "../../roleplay/memory-extract" },
     { "path": "../../roleplay/session-config" },
     { "path": "../../runtime-diagnostics/invariants" },
     { "path": "../../typert/protocol" },

@@ -158,7 +158,7 @@ Source: [`packages/roleplay/character-sillytavern/src/index.ts:109`](../../packa
 
 ### `ctx.characterLibrary` — `CharacterLibraryStore`
 
-Storage-domain library of character cards and lorebooks. It owns the two record sets and offers only CRUD over them; every roleplay behaviour built on a card lives in a consumer package.
+Storage-domain library of character cards, lorebooks, and character memories. It owns the three record sets and offers only CRUD over them; every roleplay behaviour built on a card lives in a consumer package.
 
 ```ts cordis-catalog
 /**
@@ -199,12 +199,89 @@ peekCharacter(id: CharacterId): CharacterCard | null
 @Remote('putCharacter') async putCharacter(input: CharacterCardInput): Promise<CharacterCard>
 
 /**
- * Delete one character card. A session that already selected the card keeps
- * its logged selection; this removes only the library record.
+ * Overlay whitelisted fields on one stored card atomically, and report what
+ * the write superseded.
+ *
+ * In-process only, with no `@Remote` twin: it exists so the memory-extraction
+ * apply path can write a card edit without widening what a browser may set.
+ *
+ * It routes through `KvTable.update` rather than
+ * {@link CharacterLibraryStore.putCharacter}, whose read-then-write cannot
+ * be atomic. `update` runs its function against the value current at its own
+ * slot on the domain's write chain, which fixes three things together: two
+ * concurrent edits to one popular card no longer lose one; the returned
+ * `superseded` value is the one this write actually replaced, so an audit
+ * record built from it cannot name text that was already stale; and a write
+ * racing a {@link CharacterLibraryStore.deleteCharacter} fails with
+ * `missing-key` instead of resurrecting the card under a fresh timestamp.
  * @param id - the card's identity.
+ * @param fields - the whitelisted fields to write; an absent field is untouched.
+ * @returns the stored card, the value this write superseded, and which of the
+ * supplied fields actually differed from it.
+ * @throws DomainError `missing-key` when no card carries that id.
+ */
+async updateCharacterFields( id: CharacterId, fields: Readonly<Partial<Record<EditableCardField, string>>>, ): Promise<CharacterFieldUpdate>
+
+/**
+ * Delete one character card and the memories it owns. A session that already
+ * selected the card keeps its logged selection; this removes only the
+ * library records.
+ *
+ * The card is removed FIRST and the memories after. Each delete is its own
+ * job on the domain's write chain and nothing locks the span from reading
+ * the memory set to finishing the loop, so a concurrent `putMemory` can
+ * escape the sweep and a mid-cascade failure can leave part of it standing.
+ * Removing the card first makes both harmless: every surviving memory names
+ * a card nothing resolves, so injection skips it and no listing reaches it.
+ * The reverse order fails worse — a still-selectable character that has
+ * silently lost half its history is a state no surface can explain.
+ *
+ * Memory deletion is therefore best-effort and NOT transactional: a stray
+ * memory naming a deleted card is unreachable rather than incorrect, and a
+ * re-run of this call finishes the sweep.
+ * @param id - the card's identity.
+ * @returns `true` when a card record existed, `false` when it was already absent.
+ */
+@Remote('deleteCharacter') async deleteCharacter(id: CharacterId): Promise<boolean>
+
+/**
+ * Every memory one character owns, in a stable order across processes.
+ * @param characterId - the owning card's identity.
+ * @returns the character's memories, oldest first.
+ */
+@Remote('listMemories') listMemories(characterId: CharacterId): Promise<CharacterMemory[]>
+
+/**
+ * Every memory one character owns, without yielding, for the same reason
+ * {@link CharacterLibraryStore.peekCharacter} exists: the injection path
+ * reads it inside a synchronous append that must finish every throwing
+ * expression before its first `session.append`.
+ *
+ * The order is `createdAt` ascending, then `id` lexicographically. A
+ * {@link MemoryId} carries no time component, so two memories stamped in the
+ * same millisecond order deterministically but NOT chronologically — the
+ * tiebreak is stable across processes and across replays, which is what a
+ * pinned block needs, and it is not a claim about which was written first.
+ * @param characterId - the owning card's identity.
+ * @returns the character's memories, oldest first.
+ */
+peekMemories(characterId: CharacterId): CharacterMemory[]
+
+/**
+ * Create or replace one memory. `createdAt` is preserved from any existing
+ * record and stamped here otherwise, so a caller can neither backdate a
+ * memory nor claim one it did not write.
+ * @param input - the whole memory as the apply path supplies it, without `createdAt`.
+ * @returns the stored memory, including its stamp.
+ */
+@Remote('putMemory') async putMemory(input: CharacterMemoryInput): Promise<CharacterMemory>
+
+/**
+ * Delete one memory permanently. There is no soft-delete and no restore.
+ * @param id - the memory's identity.
  * @returns `true` when a record existed, `false` when it was already absent.
  */
-@Remote('deleteCharacter') deleteCharacter(id: CharacterId): Promise<boolean>
+@Remote('deleteMemory') deleteMemory(id: MemoryId): Promise<boolean>
 
 /**
  * Every stored lorebook, ordered by name then id.
@@ -242,7 +319,49 @@ peekLorebook(id: LorebookId): Lorebook | null
 @Remote('deleteLorebook') deleteLorebook(id: LorebookId): Promise<boolean>
 ```
 
-Source: [`packages/roleplay/character/src/index.ts:60`](../../packages/roleplay/character/src/index.ts)
+Source: [`packages/roleplay/character/src/index.ts:71`](../../packages/roleplay/character/src/index.ts)
+
+<a id="ctxcharactermemoryextract--charactermemoryextractservice"></a>
+
+### `ctx.characterMemoryExtract` — `CharacterMemoryExtractService`
+
+One user-triggered extraction path over the live session and the character library: propose, then write the parts a person accepted.
+
+```ts cordis-catalog
+/**
+ * Condense this session's current character span into a proposal.
+ *
+ * Writes NOTHING to the library. The only thing it appends to the session is
+ * the log-only `roleplay/memory-request` record of the request it is about
+ * to dispatch, appended BEFORE the dispatch so a failed call still leaves the
+ * request reconstructable.
+ * @param session - the live session, resolved from the caller's session id.
+ * @returns the validated proposal, carrying the character it is about.
+ * @throws Error when the session plays no card, the span holds no reply to
+ * summarize, no route resolves, or the model reply does not validate.
+ */
+@Remote('propose') async propose(session: Session): Promise<MemoryProposal>
+
+/**
+ * Write exactly the parts of one proposal a person accepted.
+ *
+ * All-or-nothing on validation: a mismatched character or a field outside the
+ * whitelist rejects the whole call rather than applying the rest, so the
+ * gate's checkbox state and the library's state cannot diverge.
+ * @param session - the live session, resolved from the caller's session id.
+ * @param accepted - the character the proposal was about and the checked parts.
+ * @returns what was written.
+ * @throws Error when the accepted character is not the session's current
+ * selection, a card edit names a field outside the whitelist, or a retry
+ * cannot reconstruct an audit record's prior text.
+ * @throws DomainError `missing-key` when the card was deleted since the proposal.
+ */
+@Remote('apply') async apply(session: Session, accepted: AcceptedProposal): Promise<AppliedProposal>
+```
+
+Types: [Session](session.md)
+
+Source: [`packages/roleplay/memory-extract/src/index.ts:176`](../../packages/roleplay/memory-extract/src/index.ts)
 
 <a id="ctxroleplayconfig--roleplaysessionconfigservice"></a>
 
@@ -273,6 +392,25 @@ The per-session roleplay selection service. It owns the `roleplay/config` append
 @Remote('set') set(session: Session, config: RoleplayConfig): RoleplayConfig
 
 /**
+ * The memory-injection ceilings this deployment configured.
+ *
+ * The FIRST Remote in this repository to read a plugin `Config` field out to
+ * the browser, and it is a decision rather than a precedent to cite: the
+ * lorebook path has identically shaped ceilings with no browser readout, and
+ * `get` returns session-scoped selection data, not plugin config.
+ *
+ * It exists because breaching a ceiling fails the WHOLE selection rather than
+ * trimming to fit, and a hard failure is only defensible if the person could
+ * see it coming. The alternative — relying on the failure message alone — is
+ * reactive: the number is learned by hitting the wall. The library page shows
+ * a character's count against these values instead of hardcoding numbers that
+ * live in `cordis.yml`, which would be the hardcoded-tunable failure wearing
+ * a different costume.
+ * @returns both configured ceilings.
+ */
+@Remote('memoryCeilings') memoryCeilings(): { maxInjectedMemories: number; maxInjectedChars: number }
+
+/**
  * The opening scene the session's selected card carries.
  *
  * Read-only, and the preview side of {@link RoleplaySessionConfigService.reseedScene}:
@@ -300,5 +438,5 @@ The per-session roleplay selection service. It owns the `roleplay/config` append
 
 Types: [Session](session.md)
 
-Source: [`packages/roleplay/session-config/src/index.ts:205`](../../packages/roleplay/session-config/src/index.ts)
+Source: [`packages/roleplay/session-config/src/index.ts:221`](../../packages/roleplay/session-config/src/index.ts)
 <!-- END GENERATED cordis-surface -->

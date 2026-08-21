@@ -490,8 +490,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'characterLibrary',
-    summary: 'Storage-domain library of character cards and lorebooks.',
-    description: 'Storage-domain library of character cards and lorebooks. It owns the two record sets and offers only CRUD over them; every roleplay behaviour built on a card lives in a consumer package.',
+    summary: 'Storage-domain library of character cards, lorebooks, and character memories.',
+    description: 'Storage-domain library of character cards, lorebooks, and character memories. It owns the three record sets and offers only CRUD over them; every roleplay behaviour built on a card lives in a consumer package.',
     methods: [
       {
         signature: '@Remote(\'listCharacters\') listCharacters(): Promise<CharacterCard[]>',
@@ -518,9 +518,40 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the stored card, including both timestamps.',
       },
       {
-        signature: '@Remote(\'deleteCharacter\') deleteCharacter(id: CharacterId): Promise<boolean>',
-        description: 'Delete one character card. A session that already selected the card keeps its logged selection; this removes only the library record.',
+        signature: 'async updateCharacterFields( id: CharacterId, fields: Readonly<Partial<Record<EditableCardField, string>>>, ): Promise<CharacterFieldUpdate>',
+        description: 'Overlay whitelisted fields on one stored card atomically, and report what the write superseded.\n\nIn-process only, with no `@Remote` twin: it exists so the memory-extraction apply path can write a card edit without widening what a browser may set.\n\nIt routes through `KvTable.update` rather than CharacterLibraryStore.putCharacter, whose read-then-write cannot be atomic. `update` runs its function against the value current at its own slot on the domain\'s write chain, which fixes three things together: two concurrent edits to one popular card no longer lose one; the returned `superseded` value is the one this write actually replaced, so an audit record built from it cannot name text that was already stale; and a write racing a CharacterLibraryStore.deleteCharacter fails with `missing-key` instead of resurrecting the card under a fresh timestamp.',
+        parameters: [{ name: 'id', description: 'the card\'s identity.' }, { name: 'fields', description: 'the whitelisted fields to write; an absent field is untouched.' }],
+        returns: 'the stored card, the value this write superseded, and which of the supplied fields actually differed from it.',
+        throws: ['DomainError `missing-key` when no card carries that id.'],
+      },
+      {
+        signature: '@Remote(\'deleteCharacter\') async deleteCharacter(id: CharacterId): Promise<boolean>',
+        description: 'Delete one character card and the memories it owns. A session that already selected the card keeps its logged selection; this removes only the library records.\n\nThe card is removed FIRST and the memories after. Each delete is its own job on the domain\'s write chain and nothing locks the span from reading the memory set to finishing the loop, so a concurrent `putMemory` can escape the sweep and a mid-cascade failure can leave part of it standing. Removing the card first makes both harmless: every surviving memory names a card nothing resolves, so injection skips it and no listing reaches it. The reverse order fails worse — a still-selectable character that has silently lost half its history is a state no surface can explain.\n\nMemory deletion is therefore best-effort and NOT transactional: a stray memory naming a deleted card is unreachable rather than incorrect, and a re-run of this call finishes the sweep.',
         parameters: [{ name: 'id', description: 'the card\'s identity.' }],
+        returns: '`true` when a card record existed, `false` when it was already absent.',
+      },
+      {
+        signature: '@Remote(\'listMemories\') listMemories(characterId: CharacterId): Promise<CharacterMemory[]>',
+        description: 'Every memory one character owns, in a stable order across processes.',
+        parameters: [{ name: 'characterId', description: 'the owning card\'s identity.' }],
+        returns: 'the character\'s memories, oldest first.',
+      },
+      {
+        signature: 'peekMemories(characterId: CharacterId): CharacterMemory[]',
+        description: 'Every memory one character owns, without yielding, for the same reason CharacterLibraryStore.peekCharacter exists: the injection path reads it inside a synchronous append that must finish every throwing expression before its first `session.append`.\n\nThe order is `createdAt` ascending, then `id` lexicographically. A MemoryId carries no time component, so two memories stamped in the same millisecond order deterministically but NOT chronologically — the tiebreak is stable across processes and across replays, which is what a pinned block needs, and it is not a claim about which was written first.',
+        parameters: [{ name: 'characterId', description: 'the owning card\'s identity.' }],
+        returns: 'the character\'s memories, oldest first.',
+      },
+      {
+        signature: '@Remote(\'putMemory\') async putMemory(input: CharacterMemoryInput): Promise<CharacterMemory>',
+        description: 'Create or replace one memory. `createdAt` is preserved from any existing record and stamped here otherwise, so a caller can neither backdate a memory nor claim one it did not write.',
+        parameters: [{ name: 'input', description: 'the whole memory as the apply path supplies it, without `createdAt`.' }],
+        returns: 'the stored memory, including its stamp.',
+      },
+      {
+        signature: '@Remote(\'deleteMemory\') deleteMemory(id: MemoryId): Promise<boolean>',
+        description: 'Delete one memory permanently. There is no soft-delete and no restore.',
+        parameters: [{ name: 'id', description: 'the memory\'s identity.' }],
         returns: '`true` when a record existed, `false` when it was already absent.',
       },
       {
@@ -552,6 +583,27 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Delete one lorebook.',
         parameters: [{ name: 'id', description: 'the lorebook\'s identity.' }],
         returns: '`true` when a record existed, `false` when it was already absent.',
+      },
+    ],
+  },
+  {
+    key: 'characterMemoryExtract',
+    summary: 'One user-triggered extraction path over the live session and the character library: propose, then write the parts a person accepted.',
+    description: 'One user-triggered extraction path over the live session and the character library: propose, then write the parts a person accepted.',
+    methods: [
+      {
+        signature: '@Remote(\'propose\') async propose(session: Session): Promise<MemoryProposal>',
+        description: 'Condense this session\'s current character span into a proposal.\n\nWrites NOTHING to the library. The only thing it appends to the session is the log-only `roleplay/memory-request` record of the request it is about to dispatch, appended BEFORE the dispatch so a failed call still leaves the request reconstructable.',
+        parameters: [{ name: 'session', description: 'the live session, resolved from the caller\'s session id.' }],
+        returns: 'the validated proposal, carrying the character it is about.',
+        throws: ['Error when the session plays no card, the span holds no reply to summarize, no route resolves, or the model reply does not validate.'],
+      },
+      {
+        signature: '@Remote(\'apply\') async apply(session: Session, accepted: AcceptedProposal): Promise<AppliedProposal>',
+        description: 'Write exactly the parts of one proposal a person accepted.\n\nAll-or-nothing on validation: a mismatched character or a field outside the whitelist rejects the whole call rather than applying the rest, so the gate\'s checkbox state and the library\'s state cannot diverge.',
+        parameters: [{ name: 'session', description: 'the live session, resolved from the caller\'s session id.' }, { name: 'accepted', description: 'the character the proposal was about and the checked parts.' }],
+        returns: 'what was written.',
+        throws: ['Error when the accepted character is not the session\'s current selection, a card edit names a field outside the whitelist, or a retry cannot reconstruct an audit record\'s prior text.', 'DomainError `missing-key` when the card was deleted since the proposal.'],
       },
     ],
   },
@@ -1170,6 +1222,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
+        signature: 'readonly maxInjectedMemories: number',
+        description: 'Ceiling on memories one character block may carry; see Config.maxInjectedMemories.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly maxInjectedChars: number',
+        description: 'Ceiling on rendered memory characters one character block may carry; see Config.maxInjectedChars.',
+        parameters: [],
+      },
+      {
         signature: '@Remote(\'get\') get(session: Session): RoleplayConfig | null',
         description: 'Read one session\'s current selection.',
         parameters: [{ name: 'session', description: 'the live session, resolved from the caller\'s session id.' }],
@@ -1180,6 +1242,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Replace one session\'s whole selection. Referenced cards and lorebooks must exist in the library now: a selection naming a record nobody can resolve would replay into a session with no persona and no explanation.\n\nThe change takes effect on the session\'s next request — the persona consumer re-resolves on this event, and the skill layer is read at each step boundary.',
         parameters: [{ name: 'session', description: 'the live session, resolved from the caller\'s session id.' }, { name: 'config', description: 'the whole replacement selection.' }],
         returns: 'the selection exactly as recorded.',
+      },
+      {
+        signature: '@Remote(\'memoryCeilings\') memoryCeilings(): { maxInjectedMemories: number; maxInjectedChars: number }',
+        description: 'The memory-injection ceilings this deployment configured.\n\nThe FIRST Remote in this repository to read a plugin `Config` field out to the browser, and it is a decision rather than a precedent to cite: the lorebook path has identically shaped ceilings with no browser readout, and `get` returns session-scoped selection data, not plugin config.\n\nIt exists because breaching a ceiling fails the WHOLE selection rather than trimming to fit, and a hard failure is only defensible if the person could see it coming. The alternative — relying on the failure message alone — is reactive: the number is learned by hitting the wall. The library page shows a character\'s count against these values instead of hardcoding numbers that live in `cordis.yml`, which would be the hardcoded-tunable failure wearing a different costume.',
+        parameters: [],
+        returns: 'both configured ceilings.',
       },
       {
         signature: '@Remote(\'openingScene\') openingScene(session: Session): SceneEntry[]',
@@ -2855,6 +2923,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
 /** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */
 export const TYPE_API: readonly TypeApiEntry[] = [
   {
+    name: 'AcceptedCardEdit',
+    declaration: 'export interface AcceptedCardEdit {\n    field: EditableCardField;\n    after: string;\n}',
+  },
+  {
+    name: 'AcceptedProposal',
+    declaration: 'export interface AcceptedProposal {\n    characterId: CharacterId;\n    memories: ProposedMemory[];\n    cardEdits: AcceptedCardEdit[];\n}',
+  },
+  {
     name: 'AdapterRegistrationHandle',
     declaration: 'export interface AdapterRegistrationHandle {\n    (): void;\n    replace(providers: string[]): void;\n}',
   },
@@ -2893,6 +2969,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AgentStatus',
     declaration: 'export type AgentStatus = \'idle\' | \'running\';',
+  },
+  {
+    name: 'AppliedProposal',
+    declaration: 'export interface AppliedProposal {\n    memories: number;\n    cardEdits: EditableCardField[];\n}',
   },
   {
     name: 'ApprovalOutcome',
@@ -2995,8 +3075,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CharacterCardInput = Omit<CharacterCard, \'createdAt\' | \'updatedAt\'>;',
   },
   {
+    name: 'CharacterFieldUpdate',
+    declaration: 'export interface CharacterFieldUpdate {\n    card: CharacterCard;\n    superseded: CharacterCard;\n    changed: EditableCardField[];\n}',
+  },
+  {
     name: 'CharacterId',
     declaration: 'export type CharacterId = Branded<\'CharacterId\'>;',
+  },
+  {
+    name: 'CharacterMemory',
+    declaration: 'export type CharacterMemory = (CharacterMemoryBase & {\n    kind: \'summary\';\n    title: string;\n    content: string;\n}) | (CharacterMemoryBase & {\n    kind: \'promise\';\n    title: string;\n    content: string;\n}) | (CharacterMemoryBase & {\n    kind: \'achievement\';\n    title: string;\n    content: string;\n}) | (CharacterMemoryBase & {\n    kind: \'card-edit\';\n    field: EditableCardField;\n    before: string;\n    after: string;\n});',
+  },
+  {
+    name: 'CharacterMemoryInput',
+    declaration: 'export type CharacterMemoryInput = CharacterMemory extends infer M ? M extends CharacterMemory ? Omit<M, \'createdAt\'> : never : never;',
   },
   {
     name: 'ClientResponse',
@@ -3287,6 +3379,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DynamicCordisRunRequest {\n    requestId: ApprovalRequestId;\n    agentId: SessionId;\n    pluginId: CordisDynamicPluginId;\n    packageId: CordisDynamicPackageId;\n    mode: CordisDynamicRunMode;\n    name: string;\n    purpose: string;\n    requiresApproval: boolean;\n}',
   },
   {
+    name: 'EditableCardField',
+    declaration: 'export type EditableCardField = \'description\' | \'personality\' | \'scenario\';',
+  },
+  {
     name: 'EditGoalRequest',
     declaration: 'export interface EditGoalRequest {\n    readonly objective?: string;\n    readonly maxGoalRounds?: number;\n}',
   },
@@ -3372,7 +3468,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'GenerateOptions',
-    declaration: 'export interface GenerateOptions {\n    provider: string;\n    model: string;\n    reasoningEffort?: ReasoningEffortId;\n    messages: Message[];\n    system?: string;\n    tools?: ToolSchema[];\n    temperature?: number;\n    maxTokens?: number;\n    stop?: string[];\n    signal?: AbortSignal;\n    sessionId?: Branded<\'SessionId\'>;\n    purpose?: \'compaction\' | \'session-title\';\n}',
+    declaration: 'export interface GenerateOptions {\n    provider: string;\n    model: string;\n    reasoningEffort?: ReasoningEffortId;\n    messages: Message[];\n    system?: string;\n    tools?: ToolSchema[];\n    temperature?: number;\n    maxTokens?: number;\n    stop?: string[];\n    signal?: AbortSignal;\n    sessionId?: Branded<\'SessionId\'>;\n    purpose?: \'compaction\' | \'session-title\' | \'roleplay-memory-extract\';\n}',
   },
   {
     name: 'GenericCallView',
@@ -3659,6 +3755,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ManualCompactAgentContext extends CompactionAgentContext {\n    runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>;\n}',
   },
   {
+    name: 'MemoryId',
+    declaration: 'export type MemoryId = Branded<\'MemoryId\'>;',
+  },
+  {
+    name: 'MemoryProposal',
+    declaration: 'export interface MemoryProposal {\n    characterId: CharacterId;\n    memories: ProposedMemory[];\n    cardEdits: ProposedCardEdit[];\n}',
+  },
+  {
     name: 'Message',
     declaration: 'export interface Message {\n    readonly id: MessageId;\n    readonly role: \'system\' | \'user\' | \'assistant\';\n    readonly content: ContentBlock[];\n    readonly source: MessageSource;\n}',
   },
@@ -3841,6 +3945,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PromptSection',
     declaration: 'export interface PromptSection {\n    readonly name: string;\n    readonly order: number;\n    readonly text: string | ((context: AssembleContext) => string);\n    readonly complete?: boolean;\n}',
+  },
+  {
+    name: 'ProposedCardEdit',
+    declaration: 'export interface ProposedCardEdit {\n    field: EditableCardField;\n    before: string;\n    after: string;\n    reason: string;\n}',
+  },
+  {
+    name: 'ProposedMemory',
+    declaration: 'export interface ProposedMemory {\n    kind: ProposedMemoryKind;\n    title: string;\n    content: string;\n}',
+  },
+  {
+    name: 'ProposedMemoryKind',
+    declaration: 'export type ProposedMemoryKind = \'summary\' | \'promise\' | \'achievement\';',
   },
   {
     name: 'ProviderRequestId',

@@ -1,0 +1,156 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 45%);
+  z-index: 40;
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: min(44rem, 100%);
+  max-height: min(40rem, 100%);
+  border: 1px solid var(--dsh-border, #d4d4d8);
+  border-radius: 0.5rem;
+  background: var(--dsh-surface, #fff);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--dsh-border, #d4d4d8);
+}
+
+.title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+.standing {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--dsh-surface-muted, #f4f4f5);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.failure {
+  margin: 0;
+  color: var(--dsh-danger, #b91c1c);
+  font-size: 0.8125rem;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.row {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  padding: 0.625rem;
+  border: 1px solid var(--dsh-border, #d4d4d8);
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.rowBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.rowTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.rowText {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.diff {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+}
+
+@media (min-width: 40rem) {
+  .diff {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.diffSide {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border-radius: 0.25rem;
+  background: var(--dsh-surface-muted, #f4f4f5);
+  min-width: 0;
+}
+
+.diffLabel {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.65;
+}
+
+.diffText {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.empty,
+.done,
+.note {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.note {
+  opacity: 0.75;
+}

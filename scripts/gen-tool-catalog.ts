@@ -415,12 +415,17 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(StorageJson, { root: roleplayCatalogRoot() })
       await ctx.plugin(StorageDomain, { backend: 'json' })
       await ctx.plugin(CharacterLibraryStore)
-      await ctx.plugin(RoleplaySessionConfigService, { userName: 'you' })
+      await ctx.plugin(RoleplaySessionConfigService, {
+        userName: 'you',
+        maxInjectedMemories: 32,
+        maxInjectedChars: 8000,
+      })
       await ctx.plugin(RoleplayPrompt, {
         scanDepth: 8,
         matchMode: 'word',
         maxInjectedEntries: 16,
         maxInjectedChars: 8000,
+        loreRepeatTurns: 10,
       })
     },
     note:

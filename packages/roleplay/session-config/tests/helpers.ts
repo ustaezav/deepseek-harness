@@ -13,6 +13,7 @@ import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import CharacterLibraryStore, { CharacterId, LorebookId } from '@deepseek-ai/dsh-roleplay-character'
 import type { CharacterCardInput, Lorebook } from '@deepseek-ai/dsh-roleplay-character'
 import RoleplaySessionConfigService from '../src/index.ts'
+import type { Config } from '../src/index.ts'
 
 /** A composed host with the library, the session store, and the selection service. */
 export interface ConfigHarness {
@@ -27,8 +28,13 @@ export interface ConfigHarness {
   dispose(): Promise<void>
 }
 
-/** Compose the selection service over real storage, a real session store, and a real agent registry. */
-export async function setupConfig(): Promise<ConfigHarness> {
+/**
+ * Compose the selection service over real storage, a real session store, and a
+ * real agent registry.
+ * @param config - row overrides; the ceilings default high enough that a test
+ * not about them never trips one.
+ */
+export async function setupConfig(config: Partial<Config> = {}): Promise<ConfigHarness> {
   const root = await mkdtemp(join(tmpdir(), 'dsh-roleplay-config-test-'))
   const ctx = new Context()
   await ctx.plugin(Storage)
@@ -37,7 +43,12 @@ export async function setupConfig(): Promise<ConfigHarness> {
   await ctx.plugin(SessionStore)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(CharacterLibraryStore)
-  await ctx.plugin(RoleplaySessionConfigService, { userName: 'Ren' })
+  await ctx.plugin(RoleplaySessionConfigService, {
+    userName: 'Ren',
+    maxInjectedMemories: 32,
+    maxInjectedChars: 8000,
+    ...config,
+  })
   const detachers: (() => void)[] = []
   return {
     ctx,

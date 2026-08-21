@@ -54,6 +54,11 @@ describe('CharacterEditor', () => {
       onPatch: vi.fn(),
       onSave: vi.fn(),
       onCancel: vi.fn(),
+      memories: {
+        listMemories: async () => [],
+        deleteMemory: async () => {},
+        memoryCeilings: async () => ({ maxInjectedMemories: 40, maxInjectedChars: 12_000 }),
+      },
       ...overrides,
     }
     render(<CharacterEditor {...props} />)

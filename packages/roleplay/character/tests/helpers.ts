@@ -8,8 +8,8 @@ import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import { SceneEntryId } from '@deepseek-ai/dsh-roleplay-scene'
 import type { SceneEntry } from '@deepseek-ai/dsh-roleplay-scene'
 import CharacterLibraryStore from '../src/index.ts'
-import { CharacterId, LorebookEntryId, LorebookId } from '../src/brand.ts'
-import type { CharacterCardInput, Lorebook } from '../src/types.ts'
+import { CharacterId, LorebookEntryId, LorebookId, MemoryId } from '../src/brand.ts'
+import type { CharacterCardInput, CharacterMemoryInput, Lorebook } from '../src/types.ts'
 
 export interface LibraryHarness {
   readonly ctx: Context
@@ -81,6 +81,20 @@ export function lorebook(overrides: Partial<Lorebook> = {}): Lorebook {
       extensions: {},
     }],
     extensions: {},
+    ...overrides,
+  }
+}
+
+/** A minimally-populated free-text memory; every test overrides what it is about. */
+export function memoryInput(
+  overrides: Partial<Extract<CharacterMemoryInput, { kind: 'summary' }>> = {},
+): CharacterMemoryInput {
+  return {
+    id: MemoryId('m1'),
+    characterId: CharacterId('mira'),
+    kind: 'summary',
+    title: 'The night at the harbour',
+    content: 'They waited out the storm together.',
     ...overrides,
   }
 }

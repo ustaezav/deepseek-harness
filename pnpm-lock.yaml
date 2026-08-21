@@ -899,6 +899,9 @@ importers:
       '@deepseek-ai/dsh-roleplay-character-sillytavern':
         specifier: workspace:^
         version: link:../../roleplay/character-sillytavern
+      '@deepseek-ai/dsh-roleplay-memory-extract':
+        specifier: workspace:^
+        version: link:../../roleplay/memory-extract
       '@deepseek-ai/dsh-roleplay-session-config':
         specifier: workspace:^
         version: link:../../roleplay/session-config
@@ -1476,6 +1479,9 @@ importers:
       '@deepseek-ai/dsh-roleplay-character-sillytavern':
         specifier: workspace:^
         version: link:../../roleplay/character-sillytavern
+      '@deepseek-ai/dsh-roleplay-memory-extract':
+        specifier: workspace:^
+        version: link:../../roleplay/memory-extract
       '@deepseek-ai/dsh-roleplay-session-config':
         specifier: workspace:^
         version: link:../../roleplay/session-config
@@ -2744,6 +2750,9 @@ importers:
       '@deepseek-ai/dsh-roleplay-character':
         specifier: workspace:^
         version: link:../../roleplay/character
+      '@deepseek-ai/dsh-roleplay-memory-extract':
+        specifier: workspace:^
+        version: link:../../roleplay/memory-extract
       '@deepseek-ai/dsh-roleplay-session-config':
         specifier: workspace:^
         version: link:../../roleplay/session-config
@@ -6194,6 +6203,49 @@ importers:
       '@deepseek-ai/dsh-storage-json':
         specifier: workspace:^
         version: link:../../storage/storage-json
+      '@deepseek-ai/dsh-typert-protocol':
+        specifier: workspace:^
+        version: link:../../typert/protocol
+
+  packages/roleplay/memory-extract:
+    dependencies:
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-agent':
+        specifier: workspace:^
+        version: link:../../core/agent
+      '@deepseek-ai/dsh-invariants':
+        specifier: workspace:^
+        version: link:../../runtime-diagnostics/invariants
+      '@deepseek-ai/dsh-llm':
+        specifier: workspace:^
+        version: link:../../llm/llm
+      '@deepseek-ai/dsh-roleplay-character':
+        specifier: workspace:^
+        version: link:../character
+      '@deepseek-ai/dsh-roleplay-session-config':
+        specifier: workspace:^
+        version: link:../session-config
+      '@deepseek-ai/dsh-session':
+        specifier: workspace:^
+        version: link:../../core/session
+      '@deepseek-ai/dsh-storage':
+        specifier: workspace:^
+        version: link:../../storage/storage
+      '@deepseek-ai/dsh-storage-domain':
+        specifier: workspace:^
+        version: link:../../storage/storage-domain
+      '@deepseek-ai/dsh-storage-json':
+        specifier: workspace:^
+        version: link:../../storage/storage-json
+      '@deepseek-ai/dsh-timeout':
+        specifier: workspace:^
+        version: link:../../util/timeout
       '@deepseek-ai/dsh-typert-protocol':
         specifier: workspace:^
         version: link:../../typert/protocol

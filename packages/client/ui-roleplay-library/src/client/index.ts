@@ -21,6 +21,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {
   CharacterCard,
   CharacterCardInput,
+  CharacterMemory,
   Lorebook,
 } from '@deepseek-ai/dsh-roleplay-character/types'
 import type {
@@ -32,7 +33,7 @@ import { LibraryOverlay } from './LibraryOverlay.tsx'
 import { PinnedSection } from './PinnedSection.tsx'
 import { createLibraryStore } from './store.ts'
 import { createPinStore, togglePin } from './pins.ts'
-import type { LibraryInjected, PinnedCard, PinnedSectionInjected } from './slots.ts'
+import type { LibraryInjected, MemoryCeilings, PinnedCard, PinnedSectionInjected } from './slots.ts'
 import { en, zh } from './locales.ts'
 
 export type { LibraryTab, PendingDelete } from './store.ts'
@@ -109,6 +110,12 @@ export function apply(ctx: ClientContext): void {
     deleteCharacter: async (id) => {
       await unwrap<boolean>(library.deleteCharacter(id as CharacterCard['id']))
     },
+    listMemories: (characterId: string) =>
+      unwrap<CharacterMemory[]>(library.listMemories(characterId as CharacterCard['id'])),
+    deleteMemory: async (id: string) => {
+      await unwrap<boolean>(library.deleteMemory(id as CharacterMemory['id']))
+    },
+    memoryCeilings: () => unwrap<MemoryCeilings>(selection.memoryCeilings()),
     listLorebooks: () => unwrap<Lorebook[]>(library.listLorebooks()),
     putLorebook: (lorebook: Lorebook) => unwrap<Lorebook>(library.putLorebook(lorebook)),
     deleteLorebook: async (id) => {

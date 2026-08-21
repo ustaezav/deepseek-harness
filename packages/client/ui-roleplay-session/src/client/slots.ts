@@ -9,6 +9,7 @@
  * carries only the catalogs the pickers offer and the one write verb.
  */
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { MemoryGateInjected } from './memory-slots.ts'
 // Type-only: pulls ui-conversation's SlotMap merge (the view ring).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: the `roleplayConfig` SessionProjectionMap key merge (the domain's pure outlet).
@@ -29,7 +30,7 @@ export interface RecordOption {
  * it, because a save that silently did nothing is the worst outcome a
  * selection surface can have.
  */
-export interface RoleplaySessionInjected {
+export interface RoleplaySessionInjected extends MemoryGateInjected {
   /** Every stored card, already ordered by the Host. */
   listCharacters: () => Promise<RecordOption[]>
   /** Every stored lorebook, already ordered by the Host. */

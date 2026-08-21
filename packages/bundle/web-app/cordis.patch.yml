@@ -79,10 +79,29 @@
     # `userName` lives here rather than on the prompt row because this service
     # also writes card text into the log — the greeting a newly selected card
     # speaks — and both surfaces must address the same person by one name.
+    # The two ceilings bound the memories one character block may carry.
+    # Breaching either fails the whole selection rather than trimming to fit,
+    # so the person prunes in the library page instead of silently playing a
+    # character with part of its history missing.
     - id: roleplay-session-config
       name: '@deepseek-ai/dsh-roleplay-session-config'
       config:
         userName: !!js process.env.DSH_ROLEPLAY_USER_NAME ?? 'User'
+        maxInjectedMemories: 40
+        maxInjectedChars: 12000
+
+    # User-triggered memory extraction: the propose/apply Remotes the verify
+    # gate calls. Host plane because it runs one auxiliary model call over a
+    # live session and writes the process-global library.
+    # The route pair is unset, so the call reuses the route this session's last
+    # request actually used; setting both fields pins it to a cheaper model.
+    - id: roleplay-memory-extract
+      name: '@deepseek-ai/dsh-roleplay-memory-extract'
+      config:
+        maxOutputTokens: 4096
+        timeoutMs: 120000
+        maxInputBytes: 400000
+        maxProposedEntries: 12
 
     # SillyTavern interchange: the V2/V3 card and world-info codec plus the
     # Remotes the library page imports and exports through. Host plane because

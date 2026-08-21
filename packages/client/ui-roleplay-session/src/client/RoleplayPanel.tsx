@@ -13,6 +13,8 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   RecordOption, RoleplayPanelBodyProps, RoleplayPanelProps, RoleplaySelection, Translate,
 } from './slots.ts'
+import type { MemoryProposal } from './memory-slots.ts'
+import { MemoryGate } from './MemoryGate.tsx'
 import css from './RoleplayPanel.module.css'
 
 /** The selection a session with no recorded choice starts from. */
@@ -88,12 +90,14 @@ export function RoleplayView({ useProjection, ...rest }: RoleplayPanelProps) {
 
 /** The panel body: what a person sees and changes. */
 export function RoleplayPanel({
-  live, t, listCharacters, listLorebooks, save,
+  live, t, listCharacters, listLorebooks, save, propose, applyMemories,
 }: RoleplayPanelBodyProps) {
   const [catalogs, setCatalogs] = useState<Catalogs>(NO_CATALOGS)
   const [draft, setDraft] = useState<RoleplaySelection>(EMPTY)
   const [failure, setFailure] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [proposal, setProposal] = useState<MemoryProposal | null>(null)
+  const [proposing, setProposing] = useState(false)
 
   useEffect(() => {
     const alive = { current: true }
@@ -121,6 +125,29 @@ export function RoleplayPanel({
 
   const current = live ?? EMPTY
   const dirty = !sameSelection(draft, current)
+  const playing = current.characterId
+
+  // A proposal is only ever applicable to the character it was generated
+  // about, and the Host rejects a mismatch anyway. Dropping it here keeps a
+  // person from filling in a gate that cannot be applied.
+  const stale = proposal !== null && proposal.characterId !== playing
+  useEffect(() => {
+    if (stale) setProposal(null)
+  }, [stale])
+
+  const extract = useCallback(() => {
+    setFailure(null)
+    setProposing(true)
+    void (async () => {
+      try {
+        setProposal(await propose())
+      } catch (error) {
+        setFailure(t('memory.failure.propose', { message: messageOf(error) }))
+      } finally {
+        setProposing(false)
+      }
+    })()
+  }, [propose, t])
 
   const commit = useCallback(() => {
     setFailure(null)
@@ -172,6 +199,25 @@ export function RoleplayPanel({
         {dirty && <p className={css.state}>{t('state.dirty')}</p>}
         {!dirty && saved && <p className={css.state}>{t('state.saved')}</p>}
       </div>
+      <div className={css.actions}>
+        <Button
+          variant="outline"
+          disabled={playing === null || proposing}
+          title={playing === null ? t('memory.trigger.disabled') : undefined}
+          onClick={extract}
+        >
+          {proposing ? t('memory.trigger.pending') : t('memory.trigger')}
+        </Button>
+        <p className={css.hint}>{t('memory.trigger.hint')}</p>
+      </div>
+      {proposal !== null && !stale && (
+        <MemoryGate
+          proposal={proposal}
+          t={t}
+          onApply={applyMemories}
+          onClose={() => { setProposal(null) }}
+        />
+      )}
     </section>
   )
 }

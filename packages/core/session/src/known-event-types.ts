@@ -41,6 +41,7 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set([
   'request/context',
   'request/header',
   'roleplay/config',
+  'roleplay/memory-request',
   'sandbox/mode',
   'scene/remove',
   'scene/set',

@@ -583,6 +583,28 @@ Source: [`packages/core/session/src/types.ts:308`](../packages/core/session/src/
 
 Source: [`packages/roleplay/session-config/src/types.ts:56`](../packages/roleplay/session-config/src/types.ts)
 
+<a id="roleplaymemory-request--log-only"></a>
+
+#### `roleplay/memory-request` — log-only
+
+```ts persistence-catalog
+/**
+ * Log-only pre-dispatch record of one memory-extraction model request.
+ * `deriveMessages()` ignores it, so it never enters a later request; it
+ * exists because every model request built from a session must be
+ * reconstructable from that session's log.
+ * @param characterId - the character the proposal is about.
+ * @param route - the exact auxiliary provider and model.
+ * @param system - the exact auxiliary system prompt, when the request carried one.
+ * @param messages - the exact auxiliary message list as dispatched.
+ * @param maxTokens - the exact auxiliary output-token cap.
+ * @dshScopeScan unsupported
+ */
+'roleplay/memory-request': RoleplayMemoryRequestEventData
+```
+
+Source: [`packages/roleplay/memory-extract/src/types.ts:109`](../packages/roleplay/memory-extract/src/types.ts)
+
 ### `sandbox/*`
 
 <a id="sandboxmode--log-only"></a>

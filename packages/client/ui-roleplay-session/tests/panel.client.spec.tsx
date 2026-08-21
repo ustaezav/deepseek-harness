@@ -61,7 +61,9 @@ const baseProps = {
   listCharacters: async () => [{ id: 'mira', name: 'Mira' }, { id: 'kai', name: 'Kai' }],
   listLorebooks: async () => [{ id: 'harbour', name: 'Harbour' }],
   save: async () => {},
-}
+  propose: async () => ({ characterId: 'mira', memories: [], cardEdits: [] }),
+  applyMemories: async () => {},
+} as unknown as RoleplayPanelBodyProps
 
 describe('sameSelection', () => {
   it('treats a reordered list as a different selection, because order is recorded', () => {
@@ -194,5 +196,72 @@ describe('RoleplayPanel', () => {
     mount(selection(), { listCharacters: async () => [] })
 
     expect(await screen.findByText(zh['character.empty'])).toBeTruthy()
+  })
+})
+
+describe('the memory trigger', () => {
+  it('is disabled with no character selected, and says why', () => {
+    mount(selection())
+    const trigger = screen.getByRole<HTMLButtonElement>('button', { name: zh['memory.trigger'] })
+    expect(trigger.disabled).toBe(true)
+    expect(trigger.title).toBe(zh['memory.trigger.disabled'])
+  })
+
+  it('opens the gate on the character this session plays', async () => {
+    const propose = vi.fn(async () => ({ characterId: 'mira', memories: [], cardEdits: [] }))
+    mount(selection({ characterId: 'mira' }), { propose } as never)
+    fireEvent.click(screen.getByRole('button', { name: zh['memory.trigger'] }))
+
+    await waitFor(() => { expect(screen.getByRole('dialog')).toBeTruthy() })
+    expect(propose).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops the proposal when the gate is dismissed, so a later trigger asks the Host again', async () => {
+    const propose = vi.fn(async () => ({ characterId: 'mira', memories: [], cardEdits: [] }))
+    mount(selection({ characterId: 'mira' }), { propose } as never)
+    fireEvent.click(screen.getByRole('button', { name: zh['memory.trigger'] }))
+    await waitFor(() => { expect(screen.getByRole('dialog')).toBeTruthy() })
+
+    // The body's dismiss, not the header's; both carry the same label, and only
+    // the body one is reachable by its visible text.
+    fireEvent.click(screen.getByText(zh['memory.action.close']))
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+
+    // A dismissed proposal is discarded rather than held: re-opening the gate
+    // must reflect the session as it stands now, not as it stood before.
+    fireEvent.click(screen.getByRole('button', { name: zh['memory.trigger'] }))
+    await waitFor(() => { expect(screen.getByRole('dialog')).toBeTruthy() })
+    expect(propose).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the Host message verbatim when the extraction fails, and stays usable', async () => {
+    const propose = vi.fn(() => Promise.reject(new Error('this character has not spoken yet')))
+    mount(selection({ characterId: 'mira' }), { propose })
+    fireEvent.click(screen.getByRole('button', { name: zh['memory.trigger'] }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/this character has not spoken yet/u)).toBeTruthy()
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: zh['memory.trigger'] }).disabled)
+      .toBe(false)
+  })
+
+  it('discards a held proposal when the live selection moves to another character', async () => {
+    const propose = vi.fn(async () => ({ characterId: 'mira', memories: [], cardEdits: [] }))
+    const applyMemories = vi.fn(async () => {})
+    const props = {
+      ...baseProps, live: selection({ characterId: 'mira' }), propose, applyMemories,
+    } as unknown as RoleplayPanelBodyProps
+    const view = render(<RoleplayPanel {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['memory.trigger'] }))
+    await waitFor(() => { expect(screen.getByRole('dialog')).toBeTruthy() })
+
+    // A proposal is only ever applicable to the character it was generated
+    // about; the Host would reject it, and filling in a gate that cannot be
+    // applied wastes the person's attention.
+    view.rerender(<RoleplayPanel {...props} live={selection({ characterId: 'kai' })} />)
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+    expect(applyMemories).not.toHaveBeenCalled()
   })
 })

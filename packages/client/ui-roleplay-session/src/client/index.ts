@@ -20,11 +20,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { CharacterId, LorebookId } from '@deepseek-ai/dsh-roleplay-character/types'
+import type { AcceptedProposal } from '@deepseek-ai/dsh-roleplay-memory-extract/types'
 import { RoleplayView } from './RoleplayPanel.tsx'
 import type { RecordOption, RoleplaySelection, RoleplaySessionInjected } from './slots.ts'
 import { en, zh } from './locales.ts'
 
 export { RoleplayPanel, RoleplayView, sameSelection, toggle } from './RoleplayPanel.tsx'
+export { FieldDiff, MemoryGate, selected } from './MemoryGate.tsx'
+export type { MemoryGateInjected, MemoryGateProps } from './memory-slots.ts'
 export type {
   RecordOption, RoleplayPanelBodyProps, RoleplayPanelProps, RoleplaySelection,
   RoleplaySessionInjected, Translate,
@@ -45,7 +48,8 @@ const VIEW_ORDER = 20
  * Remote namespaces, and the copy.
  */
 export const inject = [
-  'slots', 'remote', 'remote.characterLibrary', 'remote.roleplayConfig', 'locale',
+  'slots', 'remote', 'remote.characterLibrary', 'remote.roleplayConfig',
+  'remote.characterMemoryExtract', 'locale',
 ]
 
 /**
@@ -76,6 +80,7 @@ export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
   const library = ctx.remote.characterLibrary
   const selection = ctx.remote.roleplayConfig
+  const extract = ctx.remote.characterMemoryExtract
 
   ctx.slots.inject('conversation.view', () => ctx.slots.register({
     name: 'conversation.view',
@@ -93,6 +98,10 @@ export function apply(ctx: ClientContext): void {
           rulesetEnabled: config.rulesetEnabled,
           rulesetOverride: config.rulesetOverride,
         }))
+      },
+      propose: () => unwrap(extract.propose(sessionId)),
+      applyMemories: async (acceptedProposal: AcceptedProposal) => {
+        await unwrap(extract.apply(sessionId, acceptedProposal))
       },
     }),
   }, RoleplayView))

@@ -32,6 +32,10 @@ async function bench() {
     get: vi.fn(async () => ok(null)),
     set: vi.fn(async (_sessionId: string, config: unknown) => ok(config)),
   }
+  const memoryExtract = {
+    propose: vi.fn(async () => ok({ characterId: 'mira', memories: [], cardEdits: [] })),
+    apply: vi.fn(async () => ok({ memories: 0, cardEdits: [] })),
+  }
   // `remote` must be a real Service for the dotted `remote.roleplayConfig`
   // injection to resolve, exactly as the Client assembly mounts it.
   class RemoteService extends Service {
@@ -42,9 +46,10 @@ async function bench() {
   new RemoteService(ctx)
   ctx.provide('remote.roleplayConfig', roleplayConfig)
   ctx.provide('remote.characterLibrary', library)
+  ctx.provide('remote.characterMemoryExtract', memoryExtract)
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
-  return { ctx, slots: ctx.get('slots') as SlotRegistry, locale, library, roleplayConfig }
+  return { ctx, slots: ctx.get('slots') as SlotRegistry, locale, library, roleplayConfig, memoryExtract }
 }
 
 /** Declare the host-owned view ring through one root registration. */
@@ -62,7 +67,8 @@ const injectedFace = (slots: SlotRegistry): RoleplaySessionInjected =>
 describe('ui-roleplay-session apply', () => {
   it('declares the services it drives, including the Remote namespace', () => {
     expect(inject).toEqual([
-      'slots', 'remote', 'remote.characterLibrary', 'remote.roleplayConfig', 'locale',
+      'slots', 'remote', 'remote.characterLibrary', 'remote.roleplayConfig',
+      'remote.characterMemoryExtract', 'locale',
     ])
   })
 
@@ -127,6 +133,34 @@ describe('ui-roleplay-session apply', () => {
       rulesetEnabled: true,
       rulesetOverride: null,
     })).rejects.toThrow('no character card')
+  })
+
+  it('proposes against the session the tab belongs to, so a second tab cannot condense this one', async () => {
+    const b = await bench()
+    declare(b.slots)
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+
+    await expect(injectedFace(b.slots).propose()).resolves.toEqual({
+      characterId: 'mira',
+      memories: [],
+      cardEdits: [],
+    })
+    expect(b.memoryExtract.propose).toHaveBeenCalledWith('s1')
+  })
+
+  it('forwards only what the gate accepted, so an unchecked proposal cannot reach the library', async () => {
+    const b = await bench()
+    declare(b.slots)
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const accepted = {
+      characterId: 'mira',
+      memories: [{ kind: 'promise' as const, title: 'Return the lantern', content: 'Teo promised to bring it back.' }],
+      cardEdits: [{ field: 'scenario' as const, after: 'Evening shift at Kelmarrow.' }],
+    }
+
+    await injectedFace(b.slots).applyMemories(accepted)
+
+    expect(b.memoryExtract.apply).toHaveBeenCalledWith('s1', accepted)
   })
 
   it('unregisters the tab on teardown (HMR safety)', async () => {

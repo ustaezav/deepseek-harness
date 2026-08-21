@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {
   CharacterCard,
   CharacterCardInput,
+  CharacterMemory,
   Lorebook,
 } from '@deepseek-ai/dsh-roleplay-character/types'
 import type {
@@ -25,6 +26,14 @@ import type { createLibraryStore } from './store.ts'
 export type LibraryStore = ReturnType<typeof createLibraryStore>
 
 export type { CardExportFormat, ExportedFile }
+
+/** The memory-injection ceilings, read from the Host rather than hardcoded here. */
+export interface MemoryCeilings {
+  /** How many memories one character block may carry before a selection fails. */
+  maxInjectedMemories: number
+  /** How many characters of rendered memory text one block may carry. */
+  maxInjectedChars: number
+}
 
 /**
  * The library operations this plugin needs from the Host.
@@ -47,6 +56,15 @@ export interface LibraryInjected {
   putLorebook: (lorebook: Lorebook) => Promise<Lorebook>
   /** Delete one lorebook by id. */
   deleteLorebook: (id: string) => Promise<void>
+  /** Every memory one character owns, oldest first. */
+  listMemories: (characterId: string) => Promise<CharacterMemory[]>
+  /** Delete one memory permanently; there is no soft delete and no restore. */
+  deleteMemory: (id: string) => Promise<void>
+  /**
+   * The configured injection ceilings, so the list can show how close a
+   * character is to a selection that fails outright.
+   */
+  memoryCeilings: () => Promise<MemoryCeilings>
   /** Mint an id for a record or row the person is creating now. */
   newId: () => string
   /**

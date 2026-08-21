@@ -21,13 +21,14 @@ import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { CallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import CharacterLibraryStore, {
   CharacterId,
   LorebookEntryId,
   LorebookId,
+  MemoryId,
 } from '@deepseek-ai/dsh-roleplay-character'
 import type {
   CharacterCardInput,
@@ -99,6 +100,7 @@ function promptConfig(overrides: Partial<RoleplayPrompt.Config> = {}): RoleplayP
     matchMode: 'word',
     maxInjectedEntries: 8,
     maxInjectedChars: 4000,
+    loreRepeatTurns: 10,
     ...overrides,
   }
 }
@@ -158,7 +160,11 @@ async function host(cards: CharacterCardInput[] = [cardInput()]): Promise<Bench>
   await ctx.plugin(SessionStore)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(CharacterLibraryStore)
-  await ctx.plugin(RoleplaySessionConfigService, { userName: 'Ren' })
+  await ctx.plugin(RoleplaySessionConfigService, {
+    userName: 'Ren',
+    maxInjectedMemories: 32,
+    maxInjectedChars: 8000,
+  })
   for (const card of cards) await ctx.characterLibrary.putCharacter(card)
   return {
     ctx,
@@ -494,6 +500,90 @@ describe('roleplay-prompt', () => {
     expect(text).toContain('The lighthouse has been dark for a year.')
   })
 
+  it('lists only the newly matched entry when a second key is spoken a turn later', async () => {
+    const bench = await host()
+    await bench.ctx.characterLibrary.putLorebook(lorebook('atlas', [
+      loreEntry(),
+      loreEntry({
+        id: LorebookEntryId('e2'),
+        keys: ['lighthouse'],
+        content: 'The lighthouse has been dark for a year.',
+        insertionOrder: 1,
+      }),
+    ]))
+    await bench.ctx.plugin(RoleplayPrompt, promptConfig())
+    const session = bench.session('s1')
+    const agent = bench.agent(session)
+    bench.choose(agent, selection({ characterId: 'mira', lorebookIds: ['atlas'] }))
+    bench.say(session, 'We reached the harbour before dark.')
+    const published = (await bench.step(agent))
+      .find(message => message.source.kind === 'roleplay-lore')
+    session.append('user/message', published!, { surfaceOp: 'append' })
+
+    bench.say(session, 'The lighthouse was dark.')
+
+    // The harbour entry is still on the surface from the turn before. Listing
+    // it again spends context restating what the model can already read, and
+    // the block says it supersedes the earlier one, so a re-list reads as a
+    // change to lore that did not change.
+    const second = await loreText(bench, agent)
+    expect(second).toContain('The lighthouse has been dark for a year.')
+    expect(second).not.toContain('The harbour freezes in winter.')
+  })
+
+  it('lists an entry again, saying it supersedes, once the repeat window has passed', async () => {
+    const bench = await host()
+    await bench.ctx.characterLibrary.putLorebook(lorebook('atlas', [loreEntry()]))
+    await bench.ctx.plugin(RoleplayPrompt, promptConfig({ loreRepeatTurns: 3 }))
+    const session = bench.session('s1')
+    const agent = bench.agent(session)
+    bench.choose(agent, selection({ characterId: 'mira', lorebookIds: ['atlas'] }))
+    bench.say(session, 'We reached the harbour before dark.')
+    const published = (await bench.step(agent))
+      .find(message => message.source.kind === 'roleplay-lore')
+    session.append('user/message', published!, { surfaceOp: 'append' })
+
+    bench.say(session, 'The harbour was quiet.')
+    expect(await loreText(bench, agent)).toBeUndefined()
+
+    // The window is what bounds the suppression. Without an expiry a key
+    // spoken again much later would stay silent for the rest of the session,
+    // long after the block that answered it scrolled out of the model's reach.
+    for (let turn = 1; turn <= 3; turn += 1) session.append('turn/start', { turn })
+
+    const again = await loreText(bench, agent)
+    expect(again).toContain('The harbour freezes in winter.')
+    expect(again).toContain('This replaces the lore listed earlier')
+  })
+
+  it('says nothing about superseding when the block lists only unseen entries', async () => {
+    const bench = await host()
+    await bench.ctx.characterLibrary.putLorebook(lorebook('atlas', [
+      loreEntry(),
+      loreEntry({
+        id: LorebookEntryId('e2'),
+        keys: ['lighthouse'],
+        content: 'The lighthouse has been dark for a year.',
+        insertionOrder: 1,
+      }),
+    ]))
+    await bench.ctx.plugin(RoleplayPrompt, promptConfig())
+    const session = bench.session('s1')
+    const agent = bench.agent(session)
+    bench.choose(agent, selection({ characterId: 'mira', lorebookIds: ['atlas'] }))
+    bench.say(session, 'We reached the harbour before dark.')
+    const published = (await bench.step(agent))
+      .find(message => message.source.kind === 'roleplay-lore')
+    session.append('user/message', published!, { surfaceOp: 'append' })
+
+    bench.say(session, 'The lighthouse was dark.')
+
+    // A block carrying only entries the model has never been told about
+    // replaces nothing, and saying it does would describe a change to the
+    // earlier block that did not happen.
+    expect(await loreText(bench, agent)).not.toContain('This replaces the lore listed earlier')
+  })
+
   it('drops the entry once its key has fallen out of the scan depth', async () => {
     const bench = await host()
     await bench.ctx.characterLibrary.putLorebook(lorebook('atlas', [loreEntry()]))
@@ -605,5 +695,38 @@ describe('roleplay-prompt', () => {
     await fiber.dispose()
 
     expect(await personaText(bench, agent)).toBe('Deployment default persona.')
+  })
+})
+
+describe('card_read after a memory-carrying block', () => {
+  it('returns the memories with the card, so a compacted block recovers whole', async () => {
+    const bench = await host()
+    await bench.ctx.plugin(RoleplayPrompt, promptConfig())
+    await bench.ctx.characterLibrary.putMemory({
+      id: MemoryId('m1'),
+      characterId: CharacterId('mira'),
+      kind: 'summary',
+      title: 'The night at the harbour',
+      content: 'They waited out the storm together.',
+    })
+    const agent = bench.agent(bench.session('s1'))
+    bench.choose(agent, selection({ characterId: 'mira' }))
+
+    // The one reason memories ride INSIDE the character block: `card_read`
+    // already recovers that block verbatim, so no second recovery tool and no
+    // second source kind are needed for them.
+    const result = await bench.ctx.tools.execute({
+      signal: AbortSignal.timeout(5_000),
+      callId: CallId('card-read-1'),
+      name: 'card_read',
+      arguments: {},
+      agent,
+    })
+    const text = result.content
+      .filter(block => block.type === 'text')
+      .map(block => block.text)
+      .join('')
+    expect(text).toContain('Summary — The night at the harbour')
+    expect(text).toContain('They waited out the storm together.')
   })
 })

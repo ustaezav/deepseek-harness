@@ -247,6 +247,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Sole writer of the roleplay/config log event and owner of its projection; the persona and skill installations read the same fold.',
   },
   {
+    key: 'characterMemoryExtract',
+    pkg: 'roleplay-memory-extract',
+    title: 'Character memory extraction and gated apply',
+    mode: 'core',
+    consumers: ['client-ui-roleplay-session'],
+    note: 'Consumer over the library and the selection: one user-triggered auxiliary model call proposes memories and card edits and writes nothing, and a separate apply writes only the parts a person accepted.',
+  },
+  {
     key: 'workspaceRegistry',
     pkg: 'workspace',
     title: 'Workspace entity registry',

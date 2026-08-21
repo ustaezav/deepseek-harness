@@ -83,12 +83,15 @@ describe('the character library through a real Loader composition', () => {
     expect(remoteMethods(first.characterLibrary).map(marker => marker.method).sort()).toEqual([
       'deleteCharacter',
       'deleteLorebook',
+      'deleteMemory',
       'getCharacter',
       'getLorebook',
       'listCharacters',
       'listLorebooks',
+      'listMemories',
       'putCharacter',
       'putLorebook',
+      'putMemory',
     ])
 
     const written = await first.characterLibrary.putCharacter(cardInput({

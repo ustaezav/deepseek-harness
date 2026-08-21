@@ -16,7 +16,6 @@
  * @module @deepseek-ai/dsh-roleplay-prompt
  */
 
-import { createHash } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -153,6 +152,18 @@ export interface Config {
   /** Ceiling on total injected characters; exceeding it fails the assembly. */
   maxInjectedChars: number
   /**
+   * How many turns must pass before an entry already listed may be listed
+   * again. An entry the model was told about is still readable in the
+   * conversation, so re-listing it restates what the model can see and reads
+   * as a change to lore that did not change.
+   *
+   * Deployment-varying: it trades that cost against how far back a model is
+   * trusted to have kept an earlier block in view, which depends on the model
+   * and on how much one turn writes. A block compaction folds off the surface
+   * is forgotten regardless, because the model can no longer read it.
+   */
+  loreRepeatTurns: number
+  /**
    * Append the composer's input-marks paragraph to the ruleset. Turn this on
    * exactly when the composition also ships the browser plugin that writes
    * them: the paragraph is dead weight in a deployment whose users cannot
@@ -169,6 +180,7 @@ export const Config: z<Config> = z.object({
   matchMode: z.union([z.const('word'), z.const('substring')]).required(),
   maxInjectedEntries: z.natural().min(1).required(),
   maxInjectedChars: z.natural().min(1).required(),
+  loreRepeatTurns: z.natural().min(1).required(),
   inputMarks: z.boolean().default(false),
 })
 
@@ -320,19 +332,19 @@ function loreSourceEntries(selected: readonly SelectedLore[]): RoleplayLoreSourc
 }
 
 /**
- * Digest of one selection's durable identities.
+ * The durable key of one lore entry, for telling what a block already listed
+ * from what a later step selected.
  *
- * Over the identities and never the rendered prose: the prose is a function of
+ * Over the identity and never the rendered prose: the prose is a function of
  * the card name and the configured user name, so a card rename would look like
- * changed lore and republish the same entries.
- * @param entries - the identity pairs, in injection order.
- * @returns a stable hex digest.
+ * changed lore and republish the same entries. JSON rather than a separator
+ * character, because every separator is itself a legal id character and only
+ * quoting makes the boundary exact.
+ * @param entry - the identity pair.
+ * @returns a stable key.
  */
-function digestLore(entries: RoleplayLoreSource['entries']): string {
-  // JSON per entry rather than a separator character: every separator is
-  // itself a legal id character, so only quoting makes the boundary exact.
-  const canonical = entries.map(entry => JSON.stringify([entry.lorebookId, entry.entryId])).join('\n')
-  return createHash('sha256').update(canonical).digest('hex')
+function entryKey(entry: { readonly lorebookId: string; readonly entryId: string }): string {
+  return JSON.stringify([entry.lorebookId, entry.entryId])
 }
 
 /**
@@ -399,14 +411,14 @@ class LoreHistory {
   /** How many of the session's events have been folded in already. */
   private cursor = 0
 
-  /** Digest of the most recent visible block, or `undefined` when none is visible. */
-  private visible: string | undefined
+  /** How many turns the log has opened, which is the unit the repeat window counts in. */
+  private turns = 0
 
-  /** Seq of the block {@link visible} describes, so a replacement can clear it. */
-  private visibleSeq: number | undefined
+  /** Every visible block still worth comparing against, oldest first. */
+  private blocks: { seq: number; turn: number; keys: readonly string[] }[] = []
 
-  /** Whether this session ever published a block, visible or since compacted. */
-  private everPublished = false
+  /** Every entry key this session ever listed, so a re-list can say it supersedes. */
+  private listed = new Set<string>()
 
   /**
    * Fold every event appended since the last call.
@@ -418,52 +430,67 @@ class LoreHistory {
     for (let index = this.cursor; index < events.length; index += 1) {
       const event = events[index]
       if (event === undefined) continue
+      if (event.type === 'turn/start') {
+        this.turns += 1
+        continue
+      }
       if (event.type === 'user/message' && event.data.source.kind === 'roleplay-lore') {
         const entries = readLoreEntries(event.data.source)
         if (entries === undefined) continue
-        this.everPublished = true
-        this.visible = digestLore(entries)
-        this.visibleSeq = event.seq
+        const keys = entries.map(entry => entryKey(entry))
+        for (const key of keys) this.listed.add(key)
+        this.blocks.push({ seq: event.seq, turn: this.turns, keys })
         continue
       }
       // A compaction that folds the tracked block away leaves it in the log
       // but off the surface, and records the seqs it replaced. Forgetting it
       // here is what lets the same entries be injected again, which is the
       // whole reason this tracks visibility rather than publication.
-      if (this.visibleSeq !== undefined
-        && isReplacementSurfaceEvent(event)
-        && event.sourceEventSeqs?.includes(this.visibleSeq) === true) {
-        this.visible = undefined
-        this.visibleSeq = undefined
+      if (this.blocks.length > 0 && isReplacementSurfaceEvent(event)) {
+        const replaced = event.sourceEventSeqs
+        this.blocks = this.blocks.filter(block => replaced?.includes(block.seq) !== true)
       }
     }
     this.cursor = events.length
     // A resumed log may have been compacted by a process that is gone, so the
     // replacement events above are not enough on a first pass: the surface is
     // the authority on what survived, and it is consulted once.
-    if (seeding && this.visibleSeq !== undefined
-      && !new Set(session.surface.nodes).has(this.visibleSeq)) {
-      this.visible = undefined
-      this.visibleSeq = undefined
+    if (seeding && this.blocks.length > 0) {
+      const onSurface = new Set(session.surface.nodes)
+      this.blocks = this.blocks.filter(block => onSurface.has(block.seq))
     }
   }
 
   /**
-   * Digest of the block the model can currently see, or `undefined`.
+   * The entry keys a block listed recently enough that listing them again
+   * would restate what the model can still read.
+   *
+   * Blocks that fall out of the window are dropped rather than kept, so this
+   * holds at most the window's worth of history however long the session runs.
    * @param session - the session to bring the tracker up to date with.
-   * @returns the visible digest.
+   * @param windowTurns - how many turns must pass before a re-list is allowed.
+   * @returns the suppressed keys.
    */
-  visibleDigest(session: Session): string | undefined {
+  recentKeys(session: Session, windowTurns: number): Set<string> {
     this.sync(session)
-    return this.visible
+    this.blocks = this.blocks.filter(block => this.turns - block.turn < windowTurns)
+    const keys = new Set<string>()
+    for (const block of this.blocks) for (const key of block.keys) keys.add(key)
+    return keys
   }
 
   /**
-   * Whether any lore block has ever been published into this session.
-   * @returns whether one has, as of the last sync.
+   * Whether publishing these keys re-lists any this session listed before, in
+   * which case the block says so.
+   *
+   * Distinct from having published anything at all: a block that lists only
+   * entries the model has never been told about supersedes nothing, and
+   * saying otherwise would describe a replacement that did not happen.
+   * @param keys - the keys about to be published.
+   * @returns whether any was listed earlier.
    */
-  get published(): boolean {
-    return this.everPublished
+  relisting(keys: readonly string[]): boolean {
+    return keys.some(key => this.listed.has(key))
   }
 }
 
@@ -493,16 +520,26 @@ function installLore(ctx: Context, agent: Agent, config: Config): void {
       const decision = await next()
       if (decision.kind === 'reject') return decision
       payload.signal.throwIfAborted()
-      const visible = history.visibleDigest(agent.session)
+      const recent = history.recentKeys(agent.session, config.loreRepeatTurns)
+      // Filtered after the ceilings rather than before: the ceilings bound what
+      // one request's scan may pull in, and a scan that matches more than the
+      // deployment allows is a misconfiguration whether or not this turn would
+      // have published all of it.
       const selected = resolveLoreSelection(ctx, agent, config)
+        .filter(item => !recent.has(entryKey({
+          lorebookId: String(item.lorebookId),
+          entryId: String(item.entry.id),
+        })))
       if (selected.length === 0) return decision
       const entries = loreSourceEntries(selected)
-      if (digestLore(entries) === visible) return decision
       const text = renderSelectedLore(ctx, agent, selected)
       if (text.length === 0) return decision
       return {
         kind: 'enter',
-        messages: [...decision.messages, renderLoreMessage(text, entries, history.published)],
+        messages: [
+          ...decision.messages,
+          renderLoreMessage(text, entries, history.relisting(entries.map(entry => entryKey(entry)))),
+        ],
       }
     })
   }, 'roleplay-prompt.lore()')

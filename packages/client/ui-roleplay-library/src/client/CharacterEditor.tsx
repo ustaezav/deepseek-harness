@@ -7,10 +7,22 @@
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { CharacterCardInput } from '@deepseek-ai/dsh-roleplay-character/types'
 import type { SceneEntry } from '@deepseek-ai/dsh-roleplay-scene/types'
+import type { CharacterMemory } from '@deepseek-ai/dsh-roleplay-character/types'
 import { ListField, TextAreaField, TextField } from './Field.tsx'
+import { MemorySection } from './MemorySection.tsx'
 import { SceneRows } from './SceneRows.tsx'
-import type { Translate } from './slots.ts'
+import type { MemoryCeilings, Translate } from './slots.ts'
 import css from './Editor.module.css'
+
+/** The three memory verbs the editor's memory section drives. */
+export interface CharacterEditorMemories {
+  /** Every memory this character owns, oldest first. */
+  listMemories: (characterId: string) => Promise<CharacterMemory[]>
+  /** Delete one memory permanently. */
+  deleteMemory: (id: string) => Promise<void>
+  /** The configured injection ceilings. */
+  memoryCeilings: () => Promise<MemoryCeilings>
+}
 
 /**
  * Whether a draft may be committed. The Host refuses a nameless card, so the
@@ -24,7 +36,9 @@ export function isSavableCharacter(draft: CharacterCardInput): boolean {
 }
 
 /** Render the character-card editor over one draft. */
-export function CharacterEditor({ draft, t, newId, saving, onPatch, onSave, onCancel }: {
+export function CharacterEditor({
+  draft, t, newId, saving, onPatch, onSave, onCancel, memories,
+}: {
   draft: CharacterCardInput
   t: Translate
   newId: () => string
@@ -32,6 +46,7 @@ export function CharacterEditor({ draft, t, newId, saving, onPatch, onSave, onCa
   onPatch: (patch: Partial<CharacterCardInput>) => void
   onSave: () => void
   onCancel: () => void
+  memories: CharacterEditorMemories
 }) {
   const extensionKeys = Object.keys(draft.extensions)
   return (
@@ -129,6 +144,14 @@ export function CharacterEditor({ draft, t, newId, saving, onPatch, onSave, onCa
           // survive a round trip untouched, which hand-editing would defeat.
           : <pre className={css.extensionsBody}>{JSON.stringify(draft.extensions, null, 2)}</pre>}
       </section>
+
+      <MemorySection
+        characterId={draft.id}
+        t={t}
+        listMemories={memories.listMemories}
+        deleteMemory={memories.deleteMemory}
+        memoryCeilings={memories.memoryCeilings}
+      />
 
       <div className={css.actions}>
         <Button variant="ghost" onClick={onCancel}>{t('action.cancel')}</Button>
