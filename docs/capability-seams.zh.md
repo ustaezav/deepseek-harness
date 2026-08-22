@@ -72,6 +72,9 @@ flowchart LR
   svc_characterCodec["ctx.characterCodec<br/>SillyTavern card and world-info interchange"]
   pkg_client_ui_roleplay_library["client-ui-roleplay-library"]
   svc_roleplayConfig["ctx.roleplayConfig<br/>One session's roleplay selection"]
+  pkg_roleplay_memory_extract["roleplay-memory-extract"]
+  svc_characterMemoryExtract["ctx.characterMemoryExtract<br/>Character memory extraction and gated apply"]
+  pkg_client_ui_roleplay_session["client-ui-roleplay-session"]
   svc_workspaceRegistry["ctx.workspaceRegistry<br/>Workspace entity registry"]
   svc_sessionQuery["ctx.sessionQuery<br/>Session reads, traces, filters, and search"]
   pkg_session_reference["session-reference"]
@@ -259,6 +262,7 @@ flowchart LR
   pkg_pwsh_local --> svc_shell
   pkg_roleplay_character --> svc_characterLibrary
   pkg_roleplay_character_sillytavern --> svc_characterCodec
+  pkg_roleplay_memory_extract --> svc_characterMemoryExtract
   pkg_roleplay_session_config --> svc_roleplayConfig
   pkg_sandbox --> svc_sandbox
   pkg_sandbox_local --> svc_sandbox
@@ -331,6 +335,7 @@ flowchart LR
   svc_characterCodec --> pkg_client_ui_roleplay_library
   svc_characterLibrary --> pkg_roleplay_prompt
   svc_characterLibrary --> pkg_roleplay_session_config
+  svc_characterMemoryExtract --> pkg_client_ui_roleplay_session
   svc_clientModules --> pkg_hmr
   svc_codeRuntime --> pkg_tools
   svc_compaction --> pkg_compaction_basic
@@ -456,6 +461,7 @@ flowchart LR
 | `ctx.characterLibrary` | `core` | [`roleplay-character`](../packages/roleplay/character) | - | [`roleplay-prompt`](../packages/roleplay/prompt), [`roleplay-session-config`](../packages/roleplay/session-config) | - | 拥有持久的 roleplay 存储域和两个记录时间戳；消费方解析已选定的角色卡，从不写入角色卡。 |
 | `ctx.characterCodec` | `core` | [`roleplay-character-sillytavern`](../packages/roleplay/character-sillytavern) | - | [`client-ui-roleplay-library`](../packages/client/ui-roleplay-library) | - | 库 Service Definition 之上的 Service Provider：拥有 V2/V3 角色卡与 world-info 格式，以及导入所落在的标识，而库拥有记录且从不学习格式。 |
 | `ctx.roleplayConfig` | `core` | [`roleplay-session-config`](../packages/roleplay/session-config) | - | [`roleplay-prompt`](../packages/roleplay/prompt) | - | roleplay/config 日志事件的唯一写入方，并拥有它的投影；persona 与 skill 的安装读取同一份折叠结果。 |
+| `ctx.characterMemoryExtract` | `core` | [`roleplay-memory-extract`](../packages/roleplay/memory-extract) | - | [`client-ui-roleplay-session`](../packages/client/ui-roleplay-session) | - | 库与选择之上的 Consumer：一次由用户触发的辅助模型调用提出记忆与卡片改动且不写入任何东西，另一个独立的 apply 只写入用户接受的部分。 |
 | `ctx.workspaceRegistry` | `core` | [`workspace`](../packages/workspace/workspace) | - | `apiproxy` | - | 通过领域设施拥有带 WorkspaceId 品牌类型的记录；稳定的 sessionIds 账户驱动 Host RPC 与 GUI 投影。 |
 | `ctx.sessionQuery` | `seam` | [`session-query`](../packages/session-query/session-query) | [`session-query-sqlite`](../packages/session-query/session-query-sqlite) | [`session-reference`](../packages/context/session-reference), [`tool-session-query`](../packages/session-query/tool-session-query) | - | 该接口提供精确读取、过滤和追踪；具体后端还提供全文协调、排序、摘要片段和游标世代，而模型消费方负责工作区权限与不含游标的渲染。 |
 | `ctx.fileReferences` | `seam` | [`file-reference`](../packages/context/file-reference) | [`file-reference-local`](../packages/context/file-reference-local) | - | - | 该接口通过其一元 Remote 契约返回指定 Agent cwd 内仅含路径的补全候选；提供方负责命名空间访问和排序，但不会读取文件内容。 |

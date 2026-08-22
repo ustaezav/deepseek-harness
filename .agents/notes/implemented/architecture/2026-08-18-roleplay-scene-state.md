@@ -60,7 +60,7 @@ The scene panel is read-only apart from the re-seed. The scene is the model's wo
 
 ## Testing
 
-`packages/roleplay/scene/tests` drives the tools through a real `ToolRuntime` on a real `Session`, and the prompt block through the real prompt registry, so the assertions are about what lands in the log and what the model reads back. `packages/roleplay/session-config/tests/scene-seeding.spec.ts` covers the restart case explicitly by replaying one session's log into a second host. `packages/client/ui-roleplay-scene/tests/scene-node.client.spec.ts` drives the badge through the real `ConversationNodeAssembler` over all three ingestion paths — replace, live append, and older-page prepend — and asserts the three agree.
+`packages/roleplay/scene/tests` drives the tools through a real `ToolRuntime` on a real `Session`, and the prompt block through the real prompt registry, so the assertions are about what lands in the log and what the model reads back. `packages/roleplay/session-config/tests/scene-seeding.spec.ts` covers the restart case explicitly by replaying one session's log into a second host. The badge has **no** test over `ConversationNodeAssembler`: an earlier revision of this note cited one covering all three ingestion paths — replace, live append, and older-page prepend — but that file never reached the merged history, and nothing in `packages/client/ui-roleplay-scene/tests` exercises the assembler today. The claim that the three paths agree is unproven.
 
 ## Related
 

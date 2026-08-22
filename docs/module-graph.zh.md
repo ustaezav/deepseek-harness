@@ -256,6 +256,7 @@ flowchart TD
   subgraph group_roleplay["packages/roleplay"]
     pkg_roleplay_character["roleplay-character"]
     pkg_roleplay_character_sillytavern["roleplay-character-sillytavern"]
+    pkg_roleplay_memory_extract["roleplay-memory-extract"]
     pkg_roleplay_prompt["roleplay-prompt"]
     pkg_roleplay_scene["roleplay-scene"]
     pkg_roleplay_session_config["roleplay-session-config"]
@@ -1220,6 +1221,14 @@ flowchart TD
   pkg_acp_demo --> pkg_session_query
   pkg_acp_demo --> pkg_session_query_sqlite
   pkg_acp_demo --> pkg_tools
+  pkg_roleplay_memory_extract --> pkg_invariants
+  pkg_roleplay_memory_extract --> pkg_llm
+  pkg_roleplay_memory_extract --> pkg_roleplay_character
+  pkg_roleplay_memory_extract --> pkg_roleplay_session_config
+  pkg_roleplay_memory_extract --> pkg_session
+  pkg_roleplay_memory_extract --> pkg_storage_domain
+  pkg_roleplay_memory_extract --> pkg_timeout
+  pkg_roleplay_memory_extract --> pkg_typert_protocol
   pkg_roleplay_prompt --> pkg_agent
   pkg_roleplay_prompt --> pkg_invariants
   pkg_roleplay_prompt --> pkg_llm
@@ -1243,6 +1252,7 @@ flowchart TD
   pkg_api_remotes --> pkg_message_feedback
   pkg_api_remotes --> pkg_roleplay_character
   pkg_api_remotes --> pkg_roleplay_character_sillytavern
+  pkg_api_remotes --> pkg_roleplay_memory_extract
   pkg_api_remotes --> pkg_roleplay_session_config
   pkg_api_remotes --> pkg_session
   pkg_api_remotes --> pkg_session_persistence
@@ -1303,6 +1313,7 @@ flowchart TD
   pkg_client_ui_roleplay_session --> pkg_client_ui_slots
   pkg_client_ui_roleplay_session --> pkg_invariants
   pkg_client_ui_roleplay_session --> pkg_roleplay_character
+  pkg_client_ui_roleplay_session --> pkg_roleplay_memory_extract
   pkg_client_ui_roleplay_session --> pkg_roleplay_session_config
   pkg_client_ui_roleplay_session --> pkg_typert_protocol
   pkg_client_ui_settings_models --> pkg_api_remotes
@@ -1735,8 +1746,9 @@ flowchart TD
 | [`subagent-dsh-sdk`](../packages/subagent/subagent-dsh-sdk) | `subagent` | [`agent`](../packages/core/agent), [`invariants`](../packages/runtime-diagnostics/invariants), [`llm`](../packages/llm/llm), [`sdk-client`](../packages/sdk/client), [`session`](../packages/core/session), [`subagent`](../packages/subagent/subagent), [`subprocess`](../packages/subprocess/subprocess) |
 | [`api-gateway`](../packages/api/gateway) | `api` | [`client-connection`](../packages/client/connection), [`invariants`](../packages/runtime-diagnostics/invariants), [`typert-registry`](../packages/typert/registry) |
 | [`acp-demo`](../packages/examples/acp-demo) | `examples` | [`acp`](../packages/acp/acp), [`agent-instructions`](../packages/context/agent-instructions), [`agent-spine-demo`](../packages/examples/agent-spine-demo), [`app-boot`](../packages/boot/app-boot), [`invariants`](../packages/runtime-diagnostics/invariants), [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy), [`session-persistence-jsonl`](../packages/session/session-persistence-jsonl), [`session-query`](../packages/session-query/session-query), [`session-query-sqlite`](../packages/session-query/session-query-sqlite), [`tools`](../packages/core/tools) |
+| [`roleplay-memory-extract`](../packages/roleplay/memory-extract) | `roleplay` | [`invariants`](../packages/runtime-diagnostics/invariants), [`llm`](../packages/llm/llm), [`roleplay-character`](../packages/roleplay/character), [`roleplay-session-config`](../packages/roleplay/session-config), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain), [`timeout`](../packages/util/timeout), [`typert-protocol`](../packages/typert/protocol) |
 | [`roleplay-prompt`](../packages/roleplay/prompt) | `roleplay` | [`agent`](../packages/core/agent), [`invariants`](../packages/runtime-diagnostics/invariants), [`llm`](../packages/llm/llm), [`roleplay-character`](../packages/roleplay/character), [`roleplay-session-config`](../packages/roleplay/session-config), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
-| [`api-remotes`](../packages/api/remotes) | `api` | [`agent`](../packages/core/agent), [`agent-presets`](../packages/preset/agent-presets), [`api-gateway`](../packages/api/gateway), [`commands`](../packages/interaction/commands), [`cordis-host-runner`](../packages/extensions/cordis-host-runner), [`credentials`](../packages/credentials/credentials), [`file-reference`](../packages/context/file-reference), [`goal`](../packages/goal/goal), [`host-plugin-inventory`](../packages/host/plugin-inventory), [`invariants`](../packages/runtime-diagnostics/invariants), [`llm`](../packages/llm/llm), [`message-feedback`](../packages/feedback/message-feedback), [`roleplay-character`](../packages/roleplay/character), [`roleplay-character-sillytavern`](../packages/roleplay/character-sillytavern), [`roleplay-session-config`](../packages/roleplay/session-config), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`session-reference`](../packages/context/session-reference), [`settings`](../packages/settings/settings), [`typert-registry`](../packages/typert/registry) |
+| [`api-remotes`](../packages/api/remotes) | `api` | [`agent`](../packages/core/agent), [`agent-presets`](../packages/preset/agent-presets), [`api-gateway`](../packages/api/gateway), [`commands`](../packages/interaction/commands), [`cordis-host-runner`](../packages/extensions/cordis-host-runner), [`credentials`](../packages/credentials/credentials), [`file-reference`](../packages/context/file-reference), [`goal`](../packages/goal/goal), [`host-plugin-inventory`](../packages/host/plugin-inventory), [`invariants`](../packages/runtime-diagnostics/invariants), [`llm`](../packages/llm/llm), [`message-feedback`](../packages/feedback/message-feedback), [`roleplay-character`](../packages/roleplay/character), [`roleplay-character-sillytavern`](../packages/roleplay/character-sillytavern), [`roleplay-memory-extract`](../packages/roleplay/memory-extract), [`roleplay-session-config`](../packages/roleplay/session-config), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`session-reference`](../packages/context/session-reference), [`settings`](../packages/settings/settings), [`typert-registry`](../packages/typert/registry) |
 | [`client-runtime`](../packages/client/runtime) | `client` | [`agent`](../packages/core/agent), [`api-remotes`](../packages/api/remotes), [`attachment`](../packages/attachment/attachment), [`client-connection`](../packages/client/connection), [`commands`](../packages/interaction/commands), [`host-apiproxy`](../packages/host/apiproxy), [`invariants`](../packages/runtime-diagnostics/invariants), [`llm`](../packages/llm/llm), [`llm-retry`](../packages/llm/llm-retry), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`session-title`](../packages/session/session-title), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol), [`typert-registry`](../packages/typert/registry) |
 | [`client-ui-renderer`](../packages/client/ui-renderer) | `client` | [`client-runtime`](../packages/client/runtime), [`invariants`](../packages/runtime-diagnostics/invariants) |
 | [`client-ui-settings`](../packages/client/ui-settings) | `client` | [`api-remotes`](../packages/api/remotes), [`client-connection`](../packages/client/connection), [`client-runtime`](../packages/client/runtime), [`invariants`](../packages/runtime-diagnostics/invariants), [`settings`](../packages/settings/settings) |
@@ -1744,7 +1756,7 @@ flowchart TD
 | [`client-test-runtime`](../packages/test-support/client-runtime) | `test-support` | [`client-runtime`](../packages/client/runtime), [`client-ui-renderer`](../packages/client/ui-renderer), [`client-ui-slots`](../packages/client/ui-slots), [`host-apiproxy`](../packages/host/apiproxy), [`invariants`](../packages/runtime-diagnostics/invariants) |
 | [`client-ui-input-trigger`](../packages/client/ui-input-trigger) | `client` | [`client-locale`](../packages/client/locale), [`client-runtime`](../packages/client/runtime), [`file-reference`](../packages/context/file-reference), [`invariants`](../packages/runtime-diagnostics/invariants) |
 | [`client-ui-roleplay-library`](../packages/client/ui-roleplay-library) | `client` | [`api-remotes`](../packages/api/remotes), [`client-locale`](../packages/client/locale), [`client-runtime`](../packages/client/runtime), [`client-ui-primitives`](../packages/client/ui-primitives), [`client-ui-slots`](../packages/client/ui-slots), [`invariants`](../packages/runtime-diagnostics/invariants), [`roleplay-character`](../packages/roleplay/character), [`roleplay-character-sillytavern`](../packages/roleplay/character-sillytavern), [`roleplay-scene`](../packages/roleplay/scene), [`typert-protocol`](../packages/typert/protocol) |
-| [`client-ui-roleplay-session`](../packages/client/ui-roleplay-session) | `client` | [`api-remotes`](../packages/api/remotes), [`client-locale`](../packages/client/locale), [`client-runtime`](../packages/client/runtime), [`client-ui-primitives`](../packages/client/ui-primitives), [`client-ui-slots`](../packages/client/ui-slots), [`invariants`](../packages/runtime-diagnostics/invariants), [`roleplay-character`](../packages/roleplay/character), [`roleplay-session-config`](../packages/roleplay/session-config), [`typert-protocol`](../packages/typert/protocol) |
+| [`client-ui-roleplay-session`](../packages/client/ui-roleplay-session) | `client` | [`api-remotes`](../packages/api/remotes), [`client-locale`](../packages/client/locale), [`client-runtime`](../packages/client/runtime), [`client-ui-primitives`](../packages/client/ui-primitives), [`client-ui-slots`](../packages/client/ui-slots), [`invariants`](../packages/runtime-diagnostics/invariants), [`roleplay-character`](../packages/roleplay/character), [`roleplay-memory-extract`](../packages/roleplay/memory-extract), [`roleplay-session-config`](../packages/roleplay/session-config), [`typert-protocol`](../packages/typert/protocol) |
 | [`client-ui-settings-models`](../packages/client/ui-settings-models) | `client` | [`api-remotes`](../packages/api/remotes), [`client-connection`](../packages/client/connection), [`client-locale`](../packages/client/locale), [`client-runtime`](../packages/client/runtime), [`client-ui-settings`](../packages/client/ui-settings), [`invariants`](../packages/runtime-diagnostics/invariants) |
 | [`client-ui-settings-plugin-inventory`](../packages/client/ui-settings-plugin-inventory) | `client` | [`api-remotes`](../packages/api/remotes), [`client-locale`](../packages/client/locale), [`client-runtime`](../packages/client/runtime), [`client-ui-settings`](../packages/client/ui-settings), [`invariants`](../packages/runtime-diagnostics/invariants) |
 | [`client-ui-settings-plugins`](../packages/client/ui-settings-plugins) | `client` | [`api-remotes`](../packages/api/remotes), [`client-connection`](../packages/client/connection), [`client-locale`](../packages/client/locale), [`client-runtime`](../packages/client/runtime), [`client-ui-settings`](../packages/client/ui-settings), [`invariants`](../packages/runtime-diagnostics/invariants) |

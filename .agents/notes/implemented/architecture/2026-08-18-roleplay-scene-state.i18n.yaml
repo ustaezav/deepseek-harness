@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-18-roleplay-scene-state.md
-2026-08-18-roleplay-scene-state.md: 69a20c88997092745ac6480c20d7c2756b728dc6
-2026-08-18-roleplay-scene-state.zh.md: 96dadbd6a457cff1f01d8b920ad110a9b0f8df77
+2026-08-18-roleplay-scene-state.md: a73ef8e07948e079f7ad27065653204c531b0b50
+2026-08-18-roleplay-scene-state.zh.md: bf09fc52a5fc5b56b8d85d4fe4ec15b129cbb411

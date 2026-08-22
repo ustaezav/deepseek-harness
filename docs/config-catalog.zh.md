@@ -1591,6 +1591,32 @@ export interface Config {
 
 来源：[`packages/guard/repeat-tool-reminder/src/index.ts:28`](../packages/guard/repeat-tool-reminder/src/index.ts)
 
+<a id="deepseek-aidsh-roleplay-memory-extract"></a>
+
+## `@deepseek-ai/dsh-roleplay-memory-extract`
+
+需要：`llm` · `characterLibrary` · `roleplayConfig`
+
+```ts config-catalog
+/** Plugin config: how this deployment runs the auxiliary extraction call. */
+export interface Config {
+  /** Explicit auxiliary provider route; must be set together with {@link Config.model}. */
+  provider?: string
+  /** Explicit auxiliary model id; must be set together with {@link Config.provider}. */
+  model?: string
+  /** Auxiliary generation output-token cap. */
+  maxOutputTokens: number
+  /** End-to-end auxiliary request deadline in milliseconds. */
+  timeoutMs: number
+  /** Maximum UTF-8 bytes of replayed conversation; oldest messages are dropped first. */
+  maxInputBytes: number
+  /** Maximum entries the model may return in any one array of its reply. */
+  maxProposedEntries: number
+}
+```
+
+来源：[`packages/roleplay/memory-extract/src/index.ts:57`](../packages/roleplay/memory-extract/src/index.ts)
+
 <a id="deepseek-aidsh-roleplay-prompt"></a>
 
 ## `@deepseek-ai/dsh-roleplay-prompt`
@@ -1613,6 +1639,18 @@ export interface Config {
   maxInjectedEntries: number
   /** Ceiling on total injected characters; exceeding it fails the assembly. */
   maxInjectedChars: number
+  /**
+   * How many turns must pass before an entry already listed may be listed
+   * again. An entry the model was told about is still readable in the
+   * conversation, so re-listing it restates what the model can see and reads
+   * as a change to lore that did not change.
+   *
+   * Deployment-varying: it trades that cost against how far back a model is
+   * trusted to have kept an earlier block in view, which depends on the model
+   * and on how much one turn writes. A block compaction folds off the surface
+   * is forgotten regardless, because the model can no longer read it.
+   */
+  loreRepeatTurns: number
   /**
    * Append the composer's input-marks paragraph to the ruleset. Turn this on
    * exactly when the composition also ships the browser plugin that writes
@@ -1704,6 +1742,20 @@ export interface Config {
    * surfaces must address the same person by the same name.
    */
   userName: string
+  /**
+   * Ceiling on how many memories one character block may carry. Breaching it
+   * fails the whole selection rather than trimming to fit: dropping memories
+   * silently would leave the model missing part of who the character is with
+   * nothing in the transcript to explain it, while a raised ceiling or a
+   * deleted memory is something a person can act on in the library page.
+   */
+  maxInjectedMemories: number
+  /**
+   * Ceiling on total characters of rendered memory text one character block
+   * may carry. Characters, not tokens — the same imprecision the scene path's
+   * ceilings carry, recorded rather than fixed here.
+   */
+  maxInjectedChars: number
 }
 ```
 

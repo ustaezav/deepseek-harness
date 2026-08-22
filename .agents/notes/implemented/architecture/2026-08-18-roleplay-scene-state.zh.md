@@ -60,7 +60,7 @@ Conversation Node Definition 按事件自己的 `seq` 而不是按条目 id 为�
 
 ## 测试
 
-`packages/roleplay/scene/tests` 在真实 `Session` 上通过真实的 `ToolRuntime` 驱动这些工具，并通过真实的提示词注册表驱动提示词块，因此断言针对的是落进日志的内容和模型读回的内容。`packages/roleplay/session-config/tests/scene-seeding.spec.ts` 通过把一个会话的日志回放进第二个宿主，显式覆盖了重启情形。`packages/client/ui-roleplay-scene/tests/scene-node.client.spec.ts` 通过真实的 `ConversationNodeAssembler` 在全部三条摄入路径上驱动徽标——替换、实时追加与旧页前插——并断言三者一致。
+`packages/roleplay/scene/tests` 在真实 `Session` 上通过真实的 `ToolRuntime` 驱动这些工具，并通过真实的提示词注册表驱动提示词块，因此断言针对的是落进日志的内容和模型读回的内容。`packages/roleplay/session-config/tests/scene-seeding.spec.ts` 通过把一个会话的日志回放进第二个宿主，显式覆盖了重启情形。徽标**没有**任何针对 `ConversationNodeAssembler` 的测试：本笔记的早先修订曾引用过一个覆盖全部三条摄入路径——替换、实时追加与旧页前插——的测试文件，但该文件从未进入合并后的历史，且今天 `packages/client/ui-roleplay-scene/tests` 中没有任何内容驱动该装配器。三条路径一致这一说法尚未被证明。
 
 ## 相关
 
