@@ -95,13 +95,38 @@
     # live session and writes the process-global library.
     # The route pair is unset, so the call reuses the route this session's last
     # request actually used; setting both fields pins it to a cheaper model.
+    # maxOutputTokens is unset, so no cap is sent and the provider's own ceiling
+    # is the only limit: a truncated proposal is a wasted call and a wasted
+    # click, and the person waiting is the one who asked for it. The deadline
+    # and the input ceiling still bound the call.
     - id: roleplay-memory-extract
-      name: '@deepseek-ai/dsh-roleplay-memory-extract'
+      name: '@deepseek-ai/dsh-roleplay-character-llm'
       config:
-        maxOutputTokens: 4096
         timeoutMs: 120000
         maxInputBytes: 400000
         maxProposedEntries: 12
+
+    # Session-opening composition: the Remote the opening picker calls before
+    # anything is recorded. Host plane for the same reasons the extraction row
+    # is, and it writes nothing at all — the selection service records what a
+    # person accepts.
+    # The route pair is unset, so the call runs on the route this session last
+    # used and, for the blank session an opening is normally composed on, on
+    # the deployment default a new Agent would pick. Setting both env vars pins
+    # it to a cheaper model instead; a hardcoded default here would name a
+    # provider this deployment may have no adapter registered for.
+    # maxOutputTokens is unset for the reason the extraction row leaves it
+    # unset: a truncated opening is rejected rather than half-parsed, so a cap
+    # that cuts one short spends the call and delivers nothing. The deadline
+    # and maxSceneEntries still bound it.
+    - id: roleplay-opening-compose
+      name: '@deepseek-ai/dsh-roleplay-character-llm/opening'
+      config:
+        provider: !!js process.env.DSH_ROLEPLAY_OPENING_PROVIDER
+        model: !!js process.env.DSH_ROLEPLAY_OPENING_MODEL
+        timeoutMs: 120000
+        maxSceneEntries: 12
+        maxInstructionChars: 2000
 
     # SillyTavern interchange: the V2/V3 card and world-info codec plus the
     # Remotes the library page imports and exports through. Host plane because

@@ -8,6 +8,7 @@ A **character card** is a stored document describing someone a model plays: who 
 |---|---|---|
 | `character/` | Durable library of character cards and lorebooks over one `roleplay` storage domain, with `@Remote` methods a browser editor calls | `ctx.characterLibrary` |
 | `character-sillytavern/` | Provider: the SillyTavern V2/V3 card and world-info codec, plus the import and export `@Remote`s the library page calls | `ctx.characterCodec` |
+| `character-llm/` | Consumer: the auxiliary model calls a person triggers about a character — extraction proposes memories and card edits, and a separate apply writes only the parts that were accepted | `ctx.characterMemoryExtract` |
 | `scene/` | The `SceneEntry` record, the `scene/set` and `scene/remove` log events, the `scene` projection, the `scene_set`/`scene_remove` tools, and the scene prompt block | — |
 | `session-config/` | The `roleplay/config` log event, the `roleplayConfig` projection, and the `@Remote` a browser writes one session's selection through | `ctx.roleplayConfig` |
 | `prompt/` | Consumer: renders the session's selected card as the agent-scoped `deployment:persona` section | — |

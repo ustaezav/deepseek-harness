@@ -37,7 +37,7 @@ import type { SceneEntry } from './types.ts'
 // consuming the declarations still receive both merges.
 export type * from './types.ts'
 export { SceneEntryId } from './brand.ts'
-export { renderScene, renderSceneContext } from './render.ts'
+export { renderScene, renderSceneContext, renderSceneRoster } from './render.ts'
 export { reseedEvents, seedEvents } from './seed.ts'
 
 /** Cordis plugin name. */
@@ -493,18 +493,29 @@ function registerTools(ctx: Context, config: Config): void {
 const REMINDER_PLUGIN = 'roleplay-scene'
 
 /**
- * How many assistant replies stand between the last scene write and the end of
- * the log, and how many reminders have already fired for that streak.
+ * Whether this session's scene is in play, how many assistant replies stand
+ * between the last time it was stated and the end of the log, and how many
+ * reminders have already fired for that streak.
  *
  * Advanced from a cursor rather than rescanned, so no step walks the whole log
- * twice. A scene write resets both counters: a model that complied is not
- * nagged, and the next streak starts its escalation over.
+ * twice. A scene write and an injected scene block both restate the scene and
+ * so reset the counters: a model that complied is not nagged, one that was
+ * just shown the whole scene is not told it is stale, and the next streak
+ * starts its escalation over.
  */
 class SceneStaleness {
   /** How many of the session's events have been folded in already. */
   private cursor = 0
 
-  /** Assistant replies since the last `scene/set` or `scene/remove`. */
+  /**
+   * Whether the scene has ever entered this session — a block introduced it,
+   * or the model wrote to it. A session that selected only lorebooks gets no
+   * block, and nagging it about a device it was never given would spend
+   * context pressing a model to invent state nothing asked it to keep.
+   */
+  private engaged = false
+
+  /** Assistant replies since the scene was last written or stated. */
   private replies = 0
 
   /** Thresholds already fired for the current streak. */
@@ -519,7 +530,9 @@ class SceneStaleness {
     for (let index = this.cursor; index < events.length; index += 1) {
       const event = events[index]
       if (event === undefined) continue
-      if (event.type === 'scene/set' || event.type === 'scene/remove') {
+      if (event.type === 'scene/set' || event.type === 'scene/remove'
+        || (event.type === 'user/message' && event.data.source.kind === 'roleplay-scene')) {
+        this.engaged = true
         this.replies = 0
         this.fired = 0
         continue
@@ -534,10 +547,12 @@ class SceneStaleness {
    * crossed so the same one never fires twice in a streak.
    * @param session - the session to bring the tracker up to date with.
    * @param thresholds - the configured reply counts, in the order given.
-   * @returns the replies since the last write when a reminder is due, else null.
+   * @returns the replies since the scene was last stated when a reminder is
+   * due, else null.
    */
   due(session: Session, thresholds: readonly number[]): number | null {
     this.sync(session)
+    if (!this.engaged) return null
     // Crossed thresholds are counted, not matched: a step that appends several
     // replies at once must not skip the reminder it jumped over.
     const crossed = thresholds.filter(threshold => this.replies >= threshold).length
@@ -556,7 +571,7 @@ class SceneStaleness {
  * a nudge the model answers reflexively would add a second entry for a subject
  * already on record, which is the failure the ids exist to prevent.
  * @param entries - the scene as it currently stands.
- * @param replies - assistant replies since the last scene write.
+ * @param replies - assistant replies since the scene was last stated.
  * @returns the framed reminder body.
  */
 function staleReminder(entries: readonly SceneEntry[], replies: number): string {
@@ -579,8 +594,10 @@ function staleReminder(entries: readonly SceneEntry[], replies: number): string 
  *
  * The scene block is injected once and then scrolls away, so in a long session
  * nothing stands near the point of action to say the state must be kept
- * current. This is advisory and never vetoes: it delegates first, then folds a
- * reminder onto whatever decision came back.
+ * current. It speaks only once the scene is in play — a session that selected
+ * no character card is never given a block and is not told to keep a record it
+ * was never asked for. This is advisory and never vetoes: it delegates first,
+ * then folds a reminder onto whatever decision came back.
  * @param ctx - registrant context.
  * @param thresholds - the configured reply counts.
  */

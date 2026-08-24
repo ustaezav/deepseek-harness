@@ -1,81 +1,87 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--dsh-border, #d4d4d8);
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
 }
 
 .title {
   margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
 }
 
 .hint,
 .count,
 .empty {
   margin: 0;
-  font-size: 0.75rem;
-  opacity: 0.75;
-  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .failure {
   margin: 0;
-  font-size: 0.75rem;
-  color: var(--dsh-danger, #b91c1c);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .group {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: 4px;
 }
 
 .groupTitle {
-  margin: 0.375rem 0 0;
-  font-size: 0.6875rem;
+  margin: 4px 0 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
+  line-height: 16px;
   letter-spacing: 0.04em;
-  opacity: 0.65;
+  text-transform: uppercase;
 }
 
 .row {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
-  padding: 0.5rem;
-  border: 1px solid var(--dsh-border, #d4d4d8);
-  border-radius: 0.375rem;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
 }
 
 .rowBody {
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
   flex: 1;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
 }
 
 .rowTitle {
   margin: 0;
-  font-size: 0.8125rem;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
   font-weight: 600;
+  line-height: 20px;
 }
 
 .rowText {
   margin: 0;
-  font-size: 0.75rem;
-  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
   white-space: pre-wrap;
 }
 
 .diff {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.375rem;
+  gap: 4px;
 }
 
 @media (min-width: 40rem) {
@@ -87,43 +93,48 @@
 .diffSide {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.375rem;
-  border-radius: 0.25rem;
-  background: var(--dsh-surface-muted, #f4f4f5);
+  gap: 2px;
   min-width: 0;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
 }
 
 .diffLabel {
-  font-size: 0.625rem;
-  text-transform: uppercase;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+  line-height: 16px;
   letter-spacing: 0.04em;
-  opacity: 0.65;
+  text-transform: uppercase;
 }
 
 .diffText {
-  font-size: 0.75rem;
-  line-height: 1.5;
-  white-space: pre-wrap;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
+/* The one place this sheet spends a color: a destructive confirmation, whose
+   border is the whole warning. */
 .confirm {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.625rem;
-  border: 1px solid var(--dsh-danger, #b91c1c);
-  border-radius: 0.375rem;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--dsw-alias-state-error-primary);
+  border-radius: 8px;
 }
 
 .confirmText {
   margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.5;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .confirmActions {
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
 }

@@ -35,6 +35,7 @@ interface Catalogs {
 
 const NO_CATALOGS: Catalogs = { characters: [], lorebooks: [] }
 
+
 /**
  * Whether two selections would record the same event, so an untouched panel
  * offers no save and an externally changed selection reliably resets the draft.

@@ -28,6 +28,8 @@ A selection made mid-session is re-resolved at `agent/pre-step` — the step bou
 
 Every registration goes through a context carrying both this row's inject face and the agent's scope key, since the prompt registry files a section into `scopeOf(ctx)` and neither the mounting context nor `agent.ctx` carries both.
 
+The same re-resolution carries the scene roster. `resolveRuleset` appends [`renderSceneRoster`](../scene/README.md) over the session's folded scene, so a `scene_set` that changes which subjects are on record lands in the standing text at the next step, on the path a selection change already used.
+
 ## Rendering
 
 `renderCardPrompt(card, userName)` is a pure function, exported so another consumer reuses it unchanged. It emits, in order and skipping every empty field: the card's own `system_prompt`, `You are <name>.`, then labelled `Description`, `Personality`, `Scenario`, and `Example dialogue` blocks. A sparse card therefore renders a short prompt rather than a scaffold of empty headings.
@@ -67,6 +69,35 @@ Repeated in full on every request while the selection stands, and scaling with t
 #### KV Cache effect
 
 Prefix-stable while the resolved card, its rendered text, and the surrounding section order are unchanged. Because the persona sits at order 0, near the front of the prompt, changing the selected card, overriding its instruction, or editing the card in the library invalidates reuse from close to the first system-prompt token — the replacement is a prefix change, not an append.
+
+### Scene roster
+
+#### What the model sees
+
+A roster appended after the ruleset, last in the standing text, listing every subject on record by id and name with no descriptions — the full block is a conversation message [`dsh-roleplay-scene`](../scene/README.md) owns. It is what makes the ruleset's standing instruction actionable: a model told to record what changed can only recognize a change to a subject it knows is on record, and the descriptions were shown once at the session's opening, so without the roster the only way back to that knowledge is a `scene_read` round-trip mid-reply.
+
+##### Scene roster
+
+```markdown
+On record in the scene, by id:
+character: [mira] Mira, [teo] Teo
+location: [harbour] Kelmarrow harbour
+These are the ids `scene_set` updates; `scene_read` gives what each one currently says.
+```
+
+##### Scene roster, empty scene
+
+```markdown
+Nothing is on record in the scene yet.
+```
+
+#### Token effect
+
+Proportional to the number of entries rather than to the scene's prose — roughly one short line per subject, repeated on every request. A scene at the scene row's default ceiling costs a small fraction of what the full block would, which is what makes standing on every request affordable at all.
+
+#### KV Cache effect
+
+Prefix-stable across description edits, which is the change a roleplay makes turn by turn: the roster names ids, types, and names only, so a `scene_set` that rewrites a subject's description leaves the standing text byte-identical. A subject joining, leaving, or being renamed does move it. Because the roster is the last text of the section, such a change preserves the ruleset prefix ahead of it and invalidates reuse from there onward — the message history. That is the cost of standing text over an append, and keeping descriptions out of the roster is what confines it to the rare change.
 
 ### Lorebook context
 

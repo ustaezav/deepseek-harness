@@ -597,13 +597,37 @@ Source: [`packages/roleplay/session-config/src/types.ts:56`](../packages/rolepla
  * @param route - the exact auxiliary provider and model.
  * @param system - the exact auxiliary system prompt, when the request carried one.
  * @param messages - the exact auxiliary message list as dispatched.
- * @param maxTokens - the exact auxiliary output-token cap.
+ * @param maxTokens - the exact auxiliary output-token cap, when the request carried one.
  * @dshScopeScan unsupported
  */
 'roleplay/memory-request': RoleplayMemoryRequestEventData
 ```
 
-Source: [`packages/roleplay/memory-extract/src/types.ts:109`](../packages/roleplay/memory-extract/src/types.ts)
+Source: [`packages/roleplay/character-llm/src/types.ts:122`](../packages/roleplay/character-llm/src/types.ts)
+
+<a id="roleplayopening-request--log-only"></a>
+
+#### `roleplay/opening-request` — log-only
+
+```ts persistence-catalog
+/**
+ * Log-only pre-dispatch record of one opening-compose model request.
+ * `deriveMessages()` ignores it, so it never enters a later request; it
+ * exists because every model request built from a session must be
+ * reconstructable from that session's log. It carries no flag for whether
+ * the person supplied an instruction: that is readable from `messages` in
+ * this same record, and a second representation of one fact can only drift
+ * from the first.
+ * @param characterId - the character the opening is for.
+ * @param route - the exact auxiliary provider and model.
+ * @param messages - the exact auxiliary message list as dispatched.
+ * @param maxTokens - the exact auxiliary output-token cap, when the request carried one.
+ * @dshScopeScan unsupported
+ */
+'roleplay/opening-request': RoleplayOpeningRequestEventData
+```
+
+Source: [`packages/roleplay/character-llm/src/types.ts:137`](../packages/roleplay/character-llm/src/types.ts)
 
 ### `sandbox/*`
 

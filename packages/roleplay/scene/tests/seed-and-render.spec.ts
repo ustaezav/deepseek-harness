@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { renderScene, seedEvents, reseedEvents, SceneEntryId } from '../src/index.ts'
+import { renderScene, renderSceneRoster, seedEvents, reseedEvents, SceneEntryId } from '../src/index.ts'
 import type { SceneEntry } from '../src/types.ts'
 
 function entry(id: string, type: string, name: string, description = ''): SceneEntry {
@@ -88,5 +88,35 @@ describe('renderScene', () => {
     const rendered = renderScene([entry('mira', 'character', 'Mira', 'At the rail.')])
 
     expect(rendered).toContain('[mira]')
+  })
+})
+
+describe('renderSceneRoster', () => {
+  it('names an empty scene rather than rendering nothing, because the ruleset points here', () => {
+    expect(renderSceneRoster([])).toBe('Nothing is on record in the scene yet.')
+  })
+
+  it('lists every subject by id and name, grouped by type', () => {
+    expect(renderSceneRoster([
+      entry('mira', 'character', 'Mira', 'At the rail.'),
+      entry('teo', 'character', 'Teo', 'Coiling rope.'),
+      entry('harbour', 'location', 'Kelmarrow harbour', 'Fog and low tide.'),
+    ])).toBe([
+      'On record in the scene, by id:',
+      'character: [mira] Mira, [teo] Teo',
+      'location: [harbour] Kelmarrow harbour',
+      'These are the ids `scene_set` updates; `scene_read` gives what each one currently says.',
+    ].join('\n'))
+  })
+
+  it('carries no descriptions, which is what makes it affordable on every request', () => {
+    // The roster stands in the system prompt, so it is re-sent with each
+    // request. Carrying descriptions would re-spend the whole scene's tokens
+    // every turn and invalidate the prompt prefix on each description edit —
+    // the cost that took the full block out of the prompt to begin with.
+    const rendered = renderSceneRoster([entry('mira', 'character', 'Mira', 'At the rail, watching.')])
+
+    expect(rendered).toContain('[mira] Mira')
+    expect(rendered).not.toContain('At the rail, watching.')
   })
 })

@@ -5,26 +5,26 @@
  * `propose` reads and writes nothing to the library; `apply` writes and
  * proposes nothing. Splitting them is what makes the verify gate possible: a
  * proposal can be discarded in full with the library byte-identical.
- * @module @deepseek-ai/dsh-roleplay-memory-extract
+ * @module @deepseek-ai/dsh-roleplay-character-llm
  */
 
 import { createHash, randomUUID } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import { z } from 'zod'
 import type { ZodType } from 'zod'
-import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
-import type { FinishReason, GenerateOptions, Message } from '@deepseek-ai/dsh-llm'
-import { deadline, MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import type { Message } from '@deepseek-ai/dsh-llm'
+import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { CharacterId, MemoryId } from '@deepseek-ai/dsh-roleplay-character'
 import type { CharacterCard, CharacterMemoryInput, EditableCardField } from '@deepseek-ai/dsh-roleplay-character'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 // Type-only: resolves ctx.roleplayConfig for the live selection and userName.
 import type {} from '@deepseek-ai/dsh-roleplay-session-config'
+import { defaultRoute, dispatchAuxiliary, routedRoute } from './dispatch.ts'
 import { EXTRACTION_DIRECTIVE } from './prompt.ts'
 import { parseProposal } from './parse.ts'
 import { resolveRoute } from './route.ts'
-import type { MemoryExtractRoute } from './route.ts'
 import type {
   AcceptedProposal,
   AppliedProposal,
@@ -37,6 +37,8 @@ import type {
 // the declaration still receive the merge.
 export type * from './types.ts'
 export { EXTRACTION_DIRECTIVE } from './prompt.ts'
+export { defaultRoute, dispatchAuxiliary, finishError, routedRoute } from './dispatch.ts'
+export type { AuxiliaryCall, AuxiliaryPurpose } from './dispatch.ts'
 export { parseProposal } from './parse.ts'
 export { resolveRoute } from './route.ts'
 export type { MemoryExtractRoute } from './route.ts'
@@ -59,8 +61,11 @@ export interface Config {
   provider?: string
   /** Explicit auxiliary model id; must be set together with {@link Config.provider}. */
   model?: string
-  /** Auxiliary generation output-token cap. */
-  maxOutputTokens: number
+  /**
+   * Auxiliary generation output-token cap. Omit to send no cap, leaving the
+   * provider's own ceiling as the only limit on how long a proposal may run.
+   */
+  maxOutputTokens?: number
   /** End-to-end auxiliary request deadline in milliseconds. */
   timeoutMs: number
   /** Maximum UTF-8 bytes of replayed conversation; oldest messages are dropped first. */
@@ -73,7 +78,7 @@ export interface Config {
 export const Config: ZodType<Config> = z.object({
   provider: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
-  maxOutputTokens: z.number().int().min(1),
+  maxOutputTokens: z.number().int().min(1).optional(),
   timeoutMs: z.number().int().min(1).max(MAX_TIMER_DELAY_MS),
   maxInputBytes: z.number().int().min(1),
   maxProposedEntries: z.number().int().min(1),
@@ -81,30 +86,6 @@ export const Config: ZodType<Config> = z.object({
   config => (config.provider === undefined) === (config.model === undefined),
   { message: 'roleplay-memory-extract: provider and model must be supplied together' },
 ) as unknown as ZodType<Config>
-
-/**
- * Translate a terminal finish reason into an auxiliary-call failure.
- * @param finish - the assembler's terminal finish reason.
- * @returns the failure to throw, or `undefined` when the call completed.
- */
-function finishError(finish: FinishReason): Error | undefined {
-  switch (finish.kind) {
-    case 'stop':
-      return undefined
-    case 'error':
-    case 'aborted': {
-      const error = new Error(finish.failure.message) as Error & { code?: string }
-      error.code = finish.failure.code
-      return error
-    }
-    case 'max-tokens':
-      return new Error('roleplay-memory-extract: the proposal reached maxOutputTokens and is incomplete')
-    case 'tool-calls':
-      return new Error('roleplay-memory-extract: the extraction model unexpectedly requested a tool')
-    default:
-      return new Error(`roleplay-memory-extract: unsupported finish reason "${String((finish as { kind?: unknown }).kind)}"`)
-  }
-}
 
 /**
  * The span of derived history belonging to the session's current character.
@@ -209,22 +190,37 @@ export class CharacterMemoryExtractService extends TypertRemoteService {
     const route = resolveRoute(
       { ...this.config.provider === undefined ? {} : { provider: this.config.provider },
         ...this.config.model === undefined ? {} : { model: this.config.model } },
-      routedRoute(session),
+      [routedRoute(session), defaultRoute(this.ctx)],
+      {
+        operation: 'roleplay-memory-extract',
+        remedy: 'set provider and model together on the memory-extract row, '
+          + 'or configure a default model for this deployment',
+      },
     )
     const messages: Message[] = [
       ...withinInputCeiling(span.messages, this.config.maxInputBytes),
       createUserMessage({
         content: [{ type: 'text', text: EXTRACTION_DIRECTIVE }],
-        source: { kind: 'plugin', plugin: 'dsh-roleplay-memory-extract' },
+        source: { kind: 'plugin', plugin: 'dsh-roleplay-character-llm' },
       }),
     ]
     session.append('roleplay/memory-request', {
       characterId: span.characterId,
       route,
       messages,
-      maxTokens: this.config.maxOutputTokens,
+      ...this.config.maxOutputTokens === undefined
+        ? {}
+        : { maxTokens: this.config.maxOutputTokens },
     })
-    const reply = await this.dispatch(session, route, messages)
+    const reply = await dispatchAuxiliary(this.ctx, session, route, messages, {
+      ...this.config.maxOutputTokens === undefined
+        ? {}
+        : { maxOutputTokens: this.config.maxOutputTokens },
+      timeoutMs: this.config.timeoutMs,
+      timeoutCode: MEMORY_EXTRACT_TIMEOUT_CODE,
+      purpose: 'roleplay-memory-extract',
+      operation: 'roleplay-memory-extract',
+    })
     return parseProposal(reply, {
       characterId: span.characterId,
       characterName: card.name,
@@ -327,44 +323,6 @@ export class CharacterMemoryExtractService extends TypertRemoteService {
   }
 
   /**
-   * Run the auxiliary call under an end-to-end deadline and return its text.
-   * @param session - the session the call is attributed to.
-   * @param route - the resolved auxiliary route.
-   * @param messages - the exact message list, as already recorded in the log.
-   * @returns the model's whole text output.
-   * @throws Error carrying the capability-owned timeout code, or the provider's failure.
-   */
-  private async dispatch(
-    session: Session,
-    route: MemoryExtractRoute,
-    messages: readonly Message[],
-  ): Promise<string> {
-    using callDeadline = deadline(undefined, this.config.timeoutMs, MEMORY_EXTRACT_TIMEOUT_CODE)
-    const options: GenerateOptions = {
-      provider: route.provider,
-      model: route.model,
-      messages: [...messages],
-      maxTokens: this.config.maxOutputTokens,
-      sessionId: session.id,
-      purpose: 'roleplay-memory-extract',
-      signal: callDeadline.signal,
-    }
-    const assembler = new BlockAssembler()
-    for await (const chunk of this.ctx.llm.stream(options)) {
-      callDeadline.signal.throwIfAborted()
-      assembler.push(chunk)
-    }
-    callDeadline.signal.throwIfAborted()
-    const error = finishError(assembler.finish)
-    if (error !== undefined) throw error
-    return assembler.blocks()
-      .filter((block): block is Extract<ReturnType<BlockAssembler['blocks']>[number], { type: 'text' }> =>
-        block.type === 'text')
-      .map(block => block.text)
-      .join('')
-  }
-
-  /**
    * The card the current span plays, or a failure naming the id nothing resolves.
    * @param id - the character id the span's block names.
    * @returns the stored card.
@@ -378,17 +336,6 @@ export class CharacterMemoryExtractService extends TypertRemoteService {
     }
     return card
   }
-}
-
-/**
- * The route this session's last request actually used.
- * @param session - the live session.
- * @returns the route, or `undefined` before the session has routed anything.
- */
-function routedRoute(session: Session): MemoryExtractRoute | undefined {
-  const config = session.requestHeader()?.config
-  if (config === undefined) return undefined
-  return { provider: config.provider, model: config.model }
 }
 
 export default CharacterMemoryExtractService

@@ -2,7 +2,7 @@
  * The extraction directive and its framing, as pure constants a snapshot can
  * pin. Kept out of `index.ts` so a second extraction provider carves this
  * module out instead of unwinding the service.
- * @module @deepseek-ai/dsh-roleplay-memory-extract/src/prompt
+ * @module @deepseek-ai/dsh-roleplay-character-llm/src/prompt
  */
 
 /**

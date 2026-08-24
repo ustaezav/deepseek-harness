@@ -106,7 +106,7 @@
     "@deepseek-ai/dsh-message-feedback": "workspace:^",
     "@deepseek-ai/dsh-roleplay-character": "workspace:^",
     "@deepseek-ai/dsh-roleplay-character-sillytavern": "workspace:^",
-    "@deepseek-ai/dsh-roleplay-memory-extract": "workspace:^",
+    "@deepseek-ai/dsh-roleplay-character-llm": "workspace:^",
     "@deepseek-ai/dsh-roleplay-session-config": "workspace:^",
     "@deepseek-ai/dsh-session-projection-cache": "workspace:^",
     "@deepseek-ai/dsh-session-reference": "workspace:^",

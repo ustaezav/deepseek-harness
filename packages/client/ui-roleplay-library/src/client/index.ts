@@ -34,6 +34,7 @@ import { PinnedSection } from './PinnedSection.tsx'
 import { createLibraryStore } from './store.ts'
 import { createPinStore, togglePin } from './pins.ts'
 import type { LibraryInjected, MemoryCeilings, PinnedCard, PinnedSectionInjected } from './slots.ts'
+import type { SessionOpening } from './opening-slots.ts'
 import { en, zh } from './locales.ts'
 
 export type { LibraryTab, PendingDelete } from './store.ts'
@@ -60,7 +61,7 @@ const OVERLAY_ID = 'roleplay-library'
  */
 export const inject = [
   'slots', 'sessions', 'workspaces', 'connection', 'remote', 'remote.characterLibrary',
-  'remote.characterCodec', 'remote.roleplayConfig', 'locale',
+  'remote.characterCodec', 'remote.roleplayConfig', 'remote.characterOpeningCompose', 'locale',
 ]
 
 /**
@@ -104,6 +105,7 @@ export function apply(ctx: ClientContext): void {
   const library = ctx.remote.characterLibrary
   const codec = ctx.remote.characterCodec
   const selection = ctx.remote.roleplayConfig
+  const openings = ctx.remote.characterOpeningCompose
   const injected = (): LibraryInjected => ({
     listCharacters: () => unwrap<CharacterCard[]>(library.listCharacters()),
     putCharacter: (card: CharacterCardInput) => unwrap<CharacterCard>(library.putCharacter(card)),
@@ -137,6 +139,10 @@ export function apply(ctx: ClientContext): void {
     hooks: { pins },
     togglePin: (id: string) => { pins.set(togglePin(pins.getSnapshot(), id)) },
     playCharacter,
+    beginPlay,
+    composeOpening,
+    commitPlay,
+    cancelPlay,
   })
 
   /**
@@ -193,19 +199,81 @@ export function apply(ctx: ClientContext): void {
    * ruleset a person chose in the panel.
    * @param id - the card to play.
    */
-  const playCharacter = async (id: string): Promise<void> => {
-    const sessionId = await sessionToPlayIn()
-    if (sessionId === undefined) return
+  const recordPlay = async (
+    id: string,
+    sessionId: SessionId,
+    opening: SessionOpening | undefined,
+  ): Promise<void> => {
     await composeRoleplay(sessionId)
     const current = await unwrap(selection.get(sessionId))
+    // The opening is passed explicitly rather than omitted: the Remote's
+    // argument list is positional and its arity check is exact, so a trailing
+    // optional parameter still has to be supplied. `undefined` records the
+    // card's own opening, which is what the sidebar rail always does.
     await unwrap(selection.set(sessionId, {
       characterId: id as CharacterCard['id'],
       lorebookIds: current?.lorebookIds ?? [],
       rulesetEnabled: current?.rulesetEnabled ?? true,
       rulesetOverride: current?.rulesetOverride ?? null,
-    }))
+    }, opening))
     ctx.sessions.open(sessionId)
   }
+
+  const playCharacter = async (id: string): Promise<void> => {
+    const sessionId = await sessionToPlayIn()
+    if (sessionId === undefined) return
+    await recordPlay(id, sessionId, undefined)
+  }
+
+  /**
+   * The play the opening picker is deciding, held here so no component has to
+   * carry a session id.
+   *
+   * The session is resolved before the picker opens because `compose` is
+   * session-scoped: it appends its request record to a session, and the card a
+   * person clicked has none until the play begins. Abandoning the picker
+   * leaves that session as `sessionToPlayIn` found it — blank and reusable —
+   * so cancelling costs nothing but the compose records it already wrote.
+   */
+  let pending: { id: string; sessionId: SessionId } | null = null
+
+  /**
+   * Resolve the session this card would play in and hold the play open.
+   * @param id - the card the person clicked.
+   * @returns whether a session was available to play in.
+   */
+  const beginPlay = async (id: string): Promise<boolean> => {
+    const sessionId = await sessionToPlayIn()
+    if (sessionId === undefined) return false
+    pending = { id, sessionId }
+    return true
+  }
+
+  /**
+   * Compose an opening for the play in progress.
+   * @param instruction - what the person asked the opening to be, when they asked for anything.
+   * @returns the composed opening, for review before anything is recorded.
+   * @throws Error when no play is in progress.
+   */
+  const composeOpening = (instruction?: string): Promise<SessionOpening> => {
+    if (pending === null) throw new Error('roleplay library: no play is in progress')
+    return unwrap(openings.compose(pending.sessionId, pending.id, instruction))
+  }
+
+  /**
+   * Record the play in progress with the opening the person chose.
+   * @param opening - the chosen opening, or undefined for the card's own.
+   * @throws Error when no play is in progress.
+   */
+  const commitPlay = async (opening?: SessionOpening): Promise<void> => {
+    if (pending === null) throw new Error('roleplay library: no play is in progress')
+    const { id, sessionId } = pending
+    pending = null
+    await recordPlay(id, sessionId, opening)
+  }
+
+  /** Abandon the play in progress, recording nothing. */
+  const cancelPlay = (): void => { pending = null }
 
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register(
     { name: 'sidebar.footer.action', id: OVERLAY_ID, store, locale: NS },

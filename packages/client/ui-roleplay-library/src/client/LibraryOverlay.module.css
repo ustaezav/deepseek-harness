@@ -32,28 +32,37 @@
   gap: 4px;
 }
 
+/* Bordered, not filled, for the reason the picker's failure line is: the
+   error fill token is red-400, and in the dark palette it is the same token as
+   the error text colour. */
 .failure {
   flex-shrink: 0;
-  margin: 0;
-  padding: 8px 16px;
-  background: var(--dsw-alias-state-error-secondary);
-  color: var(--dsw-alias-state-error-primary);
+  margin: 8px 16px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--dsw-alias-state-error-primary);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary);
   font-size: 13px;
   line-height: 20px;
 }
 
-/* Two panes side by side, stacking under a narrow frame. Each pane scrolls
-   inside itself so the page never scrolls horizontally. */
+/* The records own the page until something is being edited, and the editor
+   takes a right column when one is. The gallery reflows to fewer tiles rather
+   than the page scrolling sideways. */
 .panes {
   display: grid;
   flex: 1;
   min-height: 0;
-  grid-template-columns: minmax(240px, 320px) 1fr;
+  grid-template-columns: 1fr;
   gap: 0;
 }
 
+.panesEditing {
+  grid-template-columns: 1fr minmax(320px, 420px);
+}
+
 @media (max-width: 720px) {
-  .panes {
+  .panesEditing {
     grid-template-columns: 1fr;
     grid-template-rows: auto 1fr;
   }
@@ -62,17 +71,37 @@
 .listPane {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
   overflow-y: auto;
-  padding: 12px;
+  padding: 16px;
+}
+
+.panesEditing .listPane {
   border-right: 1px solid var(--dsw-alias-border-l2);
 }
 
 .editorPane {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   overflow-y: auto;
   padding: 12px 16px;
+}
+
+/* The right column is empty until a record is picked, and an unexplained
+   blank half-page reads as something failing to load. */
+.editorEmpty {
+  margin: auto;
+  max-width: 28ch;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.panes:not(.panesEditing) .editorPane {
+  display: none;
 }
 
 .listActions {
@@ -80,6 +109,11 @@
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+.search {
+  flex: 1;
+  min-width: 160px;
 }
 
 /* The picker is driven by the Import button; it stays in the accessibility
@@ -91,4 +125,34 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Shown only while a drag is over the page: the whole surface is the target,
+   so the veil is what says so rather than a bordered box nobody aimed at. */
+.dropVeil {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--dsw-alias-bg-mask-1);
+  backdrop-filter: var(--dsw-mask-blur);
+}
+
+.dropHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px dashed var(--dsw-alias-border-l3);
+  border-radius: 12px;
+  /* layer-1, not layer-2: this sheet has scroll containers, and naming an
+     elevated surface anywhere in it puts the whole file under the scrollbar
+     rebinding contract for a chip that never scrolls. The blurred veil is
+     what lifts the chip off the page either way. */
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
 }

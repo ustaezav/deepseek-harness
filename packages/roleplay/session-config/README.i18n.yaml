@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/roleplay/session-config/README.md
-README.md: dcfacf6a175cb5aefc408f5f40cfa399b9cdce14
-README.zh.md: 509dc8580efb779b59f2131baeb4e1578c04c803
+README.md: ced8bb0c808fc8fcfac89cb885180896df43b35b
+README.zh.md: 56a43cf0e76b00d3812c0400d21ae77ebbfd6d5c

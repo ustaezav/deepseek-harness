@@ -20,12 +20,12 @@ import {
   expandCardMacros,
   renderCardContext,
 } from '@deepseek-ai/dsh-roleplay-character'
-import type { CharacterCard, InjectableMemory } from '@deepseek-ai/dsh-roleplay-character'
+import type { CharacterCard, InjectableMemory, SessionOpening } from '@deepseek-ai/dsh-roleplay-character'
 import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { foldScene, renderSceneContext, reseedEvents, seedEvents } from '@deepseek-ai/dsh-roleplay-scene'
 import type { RoleplaySceneSource, SceneEntry } from '@deepseek-ai/dsh-roleplay-scene'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
-import { greetingTurn } from './greeting.ts'
+import { greetingPosition, greetingTurn } from './greeting.ts'
 import type { GreetingTurn } from './greeting.ts'
 // Type-only: resolves ctx.sessionProjections for the optional unit child.
 import type {} from '@deepseek-ai/dsh-session-projection'
@@ -277,13 +277,21 @@ export class RoleplaySessionConfigService extends TypertRemoteService {
    * The change takes effect on the session's next request — the persona
    * consumer re-resolves on this event, and the skill layer is read at each
    * step boundary.
+   *
+   * An opening may be supplied for a selection that changes the character. It
+   * replaces the card's `first_mes` and `initialScene` outright rather than
+   * merging with either, and it is consumed here rather than stored: a
+   * selection is standing state and an opening happens once. Supplying one for
+   * a selection that cannot open anything is rejected rather than ignored, so
+   * a greeting a person waited for is never silently discarded.
    * @param session - the live session, resolved from the caller's session id.
    * @param config - the whole replacement selection.
+   * @param opening - the opening to record instead of the card's own, when the person chose one.
    * @returns the selection exactly as recorded.
    */
   @Remote('set')
-  set(session: Session, config: RoleplayConfig): RoleplayConfig {
-    return this.commit(session, config)
+  set(session: Session, config: RoleplayConfig, opening?: SessionOpening): RoleplayConfig {
+    return this.commit(session, config, opening)
   }
 
   /**
@@ -369,9 +377,12 @@ export class RoleplaySessionConfigService extends TypertRemoteService {
    * an opening line again, even after the card was fixed.
    * @param session - the session the selection belongs to.
    * @param config - the caller's whole selection.
+   * @param supplied - the opening to record instead of the card's own, when one was chosen.
    * @returns the selection exactly as recorded.
+   * @throws TypeError when a supplied opening names another character, or when
+   * this selection cannot open anything for it to be recorded on.
    */
-  private commit(session: Session, config: RoleplayConfig): RoleplayConfig {
+  private commit(session: Session, config: RoleplayConfig, supplied?: SessionOpening): RoleplayConfig {
     const recorded = detach(config)
     if (recorded.characterId !== null
       && this.ctx.characterLibrary.peekCharacter(CharacterId(recorded.characterId)) === null) {
@@ -396,15 +407,19 @@ export class RoleplaySessionConfigService extends TypertRemoteService {
     // standing pair still describes this session truthfully, and re-appending
     // it would spend context telling the model that a character and a scene
     // were replaced when neither was.
-    const opening = recorded.characterId === null || recorded.characterId === playing
-      ? null
-      : this.prepareOpening(CharacterId(recorded.characterId), foldedScene, priorEvents, priorCardSelections)
+    const opens = recorded.characterId !== null && recorded.characterId !== playing
+    if (supplied !== undefined) rejectUnrecordableOpening(supplied, recorded, opens, priorEvents, priorCardSelections)
+    const opening = opens
+      // `opens` proves the id is not null.
+      // oxlint-disable-next-line typescript/no-non-null-assertion
+      ? this.prepareOpening(CharacterId(recorded.characterId!), foldedScene, priorEvents, priorCardSelections, supplied)
+      : null
     session.append('roleplay/config', recorded)
     if (opening !== null) {
       for (const data of opening.scene) session.append('scene/set', data)
       appendCardContext(session, opening.card, opening.memories, this.userName, priorCardSelections > 0)
       appendSceneContext(session, foldScene(session.events), false)
-      if (opening.greeting !== null) speakGreeting(session, opening.greeting)
+      if (opening.greeting !== null) speakGreeting(session, opening.greeting, opening.provenance)
     }
     return recorded
   }
@@ -424,18 +439,26 @@ export class RoleplaySessionConfigService extends TypertRemoteService {
     foldedScene: SceneEntry[],
     priorEvents: readonly SessionEvent[],
     priorCardSelections: number,
+    supplied?: SessionOpening,
   ): {
     card: CharacterCard
     memories: InjectableMemory[]
     scene: ReturnType<typeof seedEvents>
     greeting: GreetingTurn | null
+    provenance: GreetingSource
   } {
     const card = this.requireCard(id)
+    const entries = supplied === undefined
+      ? renderedScene(card, this.userName)
+      : suppliedScene(supplied, card, this.userName)
     return {
       card,
       memories: this.injectableMemories(card),
-      scene: seedEvents(renderedScene(card, this.userName), foldedScene, priorCardSelections),
-      greeting: greetingTurn(card, priorEvents, priorCardSelections, this.userName),
+      scene: seedEvents(entries, foldedScene, priorCardSelections),
+      greeting: supplied === undefined
+        ? greetingTurn(card, priorEvents, priorCardSelections, this.userName)
+        : suppliedGreeting(supplied, card, this.userName),
+      provenance: supplied === undefined ? CARD_GREETING_SOURCE : greetingSource(supplied.origin),
     }
   }
 
@@ -496,6 +519,155 @@ export class RoleplaySessionConfigService extends TypertRemoteService {
     }
     return card
   }
+}
+
+/** Where a spoken greeting's `assistant/message` says its text came from. */
+interface GreetingSource {
+  /** Provider field of the message's provenance. */
+  provider: string
+  /** Model field of the message's provenance. */
+  model: string
+}
+
+/**
+ * Refuse a supplied opening this selection could not record.
+ *
+ * Every case throws rather than dropping the opening, and every one throws
+ * before the first append. A dropped opening is worse than a rejected one: the
+ * person waited for it, reviewed it, and in the composed case paid a model
+ * call for it, and `set()` returning success would leave nothing to explain
+ * where it went.
+ *
+ * The last two cases are the conditions {@link greetingTurn} answers `null`
+ * for. They are rejections here and silent returns there, which is why this
+ * check is its own function rather than a reuse of that one.
+ * @param supplied - the opening the caller handed in.
+ * @param recorded - the selection about to be recorded.
+ * @param opens - whether this selection changes the character, the only case that opens anything.
+ * @param priorEvents - the log as it stands before this selection.
+ * @param priorCardSelections - how many earlier selections named a character.
+ * @throws TypeError naming the condition that refused it.
+ */
+function rejectUnrecordableOpening(
+  supplied: SessionOpening,
+  recorded: RoleplayConfig,
+  opens: boolean,
+  priorEvents: readonly SessionEvent[],
+  priorCardSelections: number,
+): void {
+  if (String(supplied.characterId) !== String(recorded.characterId)) {
+    throw new TypeError(
+      `roleplay config: this opening was composed for character '${String(supplied.characterId)}' `
+      + `but the selection records '${String(recorded.characterId)}'; `
+      + 'compose an opening for the character you are selecting',
+    )
+  }
+  if (!opens) {
+    throw new TypeError(
+      `roleplay config: this selection keeps character '${String(supplied.characterId)}', and only a `
+      + 'change of character opens anything; an opening supplied here could only be discarded',
+    )
+  }
+  if (priorEvents.some(event => event.type === 'turn/start')) {
+    throw new TypeError(
+      'roleplay config: this session is already under way, and a greeting only ever opens a '
+      + 'conversation; start a new session to open one with this greeting',
+    )
+  }
+  if (priorCardSelections > 0) {
+    throw new TypeError(
+      'roleplay config: this session already selected a character earlier, so a second selection '
+      + 'speaks no greeting and seeds no scene; the opening supplied here could only be discarded',
+    )
+  }
+}
+
+/**
+ * The provenance a supplied opening's greeting is recorded under.
+ *
+ * A card or alternate greeting keeps the card constants: an author wrote that
+ * line, and the reason {@link GREETING_PROVIDER} gives still holds. A composed
+ * greeting names the route that produced it, because the opposite is true of
+ * it — a model wrote it, and a replay reading these fields would be misled by
+ * a claim that a card author did.
+ * @param origin - where the opening's text came from.
+ * @returns the provider and model to record on the spoken turn.
+ */
+function greetingSource(origin: SessionOpening['origin']): GreetingSource {
+  return origin.kind === 'composed'
+    ? { provider: origin.provider, model: origin.model }
+    : CARD_GREETING_SOURCE
+}
+
+/**
+ * One supplied opening's scene as it should enter the log.
+ *
+ * Held to exactly the rule a card's own opening scene is held to: macros
+ * expanded, any surviving `{{` group rejected. The composed path already
+ * checked this at parse, and it is checked again here because the picker lets
+ * a person edit an entry and `set` is a Remote any caller can hand a
+ * hand-built opening.
+ * @param supplied - the opening the caller handed in.
+ * @param card - the selected card, supplying `{{char}}`.
+ * @param userName - the display name `{{user}}` stands for.
+ * @returns the entries, ready to seed.
+ * @throws TypeError naming the entry and the field carrying the group.
+ */
+function suppliedScene(
+  supplied: SessionOpening,
+  card: CharacterCard,
+  userName: string,
+): SceneEntry[] {
+  return supplied.scene.map((entry) => {
+    const rendered = {
+      ...entry,
+      type: expandCardMacros(entry.type, card.name, userName),
+      name: expandCardMacros(entry.name, card.name, userName),
+      description: expandCardMacros(entry.description, card.name, userName),
+    }
+    for (const [field, value] of [
+      ['type', rendered.type], ['name', rendered.name], ['description', rendered.description],
+    ] as const) {
+      if (value.includes('{{')) {
+        throw new TypeError(
+          `roleplay config: the supplied opening's scene entry '${entry.id}' has a `
+          + `\`${field}\` carrying an unresolvable "{{" group (${JSON.stringify(value)}); `
+          + 'scene text must be plain prose, the same rule scene_set holds model-written entries to',
+        )
+      }
+    }
+    return rendered
+  })
+}
+
+/**
+ * One supplied opening's greeting as the turn that speaks it.
+ *
+ * The position comes from the same calculation the card path uses; the
+ * conditions that would make a card greeting `null` have already been rejected
+ * by {@link rejectUnrecordableOpening} before this runs. The `{{` rejection is
+ * applied here for the reason {@link suppliedScene} applies it: the greeting is
+ * editable in the picker, and a session that cannot render its own opening line
+ * must fail at the selection rather than at every later assembly.
+ * @param supplied - the opening the caller handed in.
+ * @param card - the selected card, supplying `{{char}}`.
+ * @param userName - the display name `{{user}}` stands for.
+ * @returns the turn to append, or null when the greeting is only whitespace.
+ * @throws TypeError when the greeting carries an unresolvable `{{` group.
+ */
+function suppliedGreeting(
+  supplied: SessionOpening,
+  card: CharacterCard,
+  userName: string,
+): GreetingTurn | null {
+  const text = expandCardMacros(supplied.greeting, card.name, userName).trim()
+  if (text.includes('{{')) {
+    throw new TypeError(
+      'roleplay config: the supplied opening\'s greeting carries an unresolvable "{{" group '
+      + `(${JSON.stringify(text)}); greeting text must be plain prose`,
+    )
+  }
+  return text.length === 0 ? null : { ...greetingPosition(), text }
 }
 
 /**
@@ -656,6 +828,9 @@ const GREETING_PROVIDER = 'roleplay'
 /** Model field of a seeded greeting's provenance; see {@link GREETING_PROVIDER}. */
 const GREETING_MODEL = 'character-card'
 
+/** The provenance every card-authored greeting is recorded under. */
+const CARD_GREETING_SOURCE: GreetingSource = { provider: GREETING_PROVIDER, model: GREETING_MODEL }
+
 /**
  * Append one card greeting as a turn of its own.
  *
@@ -663,13 +838,17 @@ const GREETING_MODEL = 'character-card'
  * because the model must see it as something it already said: the reply to
  * the user's first line continues an exchange that has an opening in it. The
  * turn is spelled out in full — the session invariants require an
- * assistant message to sit inside an open step inside an open turn — and its
- * provenance names this package rather than a provider, because no provider
- * produced it.
+ * assistant message to sit inside an open step inside an open turn.
+ *
+ * The provenance is the caller's because it is not always the same claim. A
+ * card-authored greeting names this package rather than a provider, because no
+ * provider produced it; a composed greeting names the route that did, because
+ * one did, and recording it as card text would be a false claim in the log.
  * @param session - the session the greeting opens.
  * @param greeting - the turn position and the text to speak.
+ * @param source - what the recorded message says wrote the text.
  */
-function speakGreeting(session: Session, greeting: GreetingTurn): void {
+function speakGreeting(session: Session, greeting: GreetingTurn, source: GreetingSource): void {
   const { turn, step, text } = greeting
   session.append('turn/start', { turn })
   session.append('step/start', { turn, step })
@@ -680,11 +859,11 @@ function speakGreeting(session: Session, greeting: GreetingTurn): void {
       step,
       message: createAssistantMessage({
         content: [{ type: 'text', text }],
-        source: { provider: GREETING_PROVIDER, model: GREETING_MODEL },
+        source,
       }),
     },
-    // No source events: the greeting was authored on a card, not assembled
-    // from chunks this log holds.
+    // No source events: the greeting was authored on a card or composed in one
+    // auxiliary call, not assembled from chunks this log holds.
     { surfaceOp: 'append', sourceEventSeqs: [] },
   )
   session.append('step/end', { turn, step })

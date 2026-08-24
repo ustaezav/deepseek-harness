@@ -28,6 +28,8 @@
 
 每一次注册都通过一个同时携带本行 inject 面与该 agent 作用域键的 context 进行，因为提示词注册表把分区归档进 `scopeOf(ctx)`，而挂载 context 与 `agent.ctx` 都不同时具备两者。
 
+同一次重新解析也承载场景花名册。`resolveRuleset` 会在会话折叠出的场景之上追加 [`renderSceneRoster`](../scene/README.md)，因此一次改变了在册主体的 `scene_set`，会在下一个步骤边界落入常驻文本，走的正是选择变更原本就在走的那条路径。
+
 ## 渲染
 
 `renderCardPrompt(card, userName)` 是纯函数，对外导出以便另一个消费方原样复用。它按顺序发出并跳过所有空字段：角色卡自带的 `system_prompt`、`You are <name>.`，然后是带标签的 `Description`、`Personality`、`Scenario` 与 `Example dialogue` 块。因此内容稀疏的卡渲染出的是一份简短提示词，而不是一堆空标题的骨架。
@@ -67,6 +69,35 @@
 #### KV Cache effect
 
 只要解析出的卡、它渲染后的文本以及周围的分区顺序不变，前缀就稳定。由于 persona 位于 order 0、靠近提示词开头，更换选定的卡、覆盖它的指令，或在库中编辑该卡，都会从接近第一个系统提示词 token 处起使复用失效——这是前缀替换，不是追加。
+
+### Scene roster
+
+#### What the model sees
+
+一份追加在 ruleset 之后、位于常驻文本末尾的花名册，按 id 与名称列出每一个在册主体，不含描述——完整的块是一条由 [`dsh-roleplay-scene`](../scene/README.md) 拥有的对话消息。它正是让 ruleset 那条常驻指令变得可执行的东西：一个被要求「记录变化」的模型，只能辨认出那些它知道在册的主体身上的变化，而描述只在会话开场时展示过一次；没有花名册，回到那份知识的唯一途径就是在回复中途做一次 `scene_read` 往返。
+
+##### Scene roster
+
+```markdown
+On record in the scene, by id:
+character: [mira] Mira, [teo] Teo
+location: [harbour] Kelmarrow harbour
+These are the ids `scene_set` updates; `scene_read` gives what each one currently says.
+```
+
+##### Scene roster, empty scene
+
+```markdown
+Nothing is on record in the scene yet.
+```
+
+#### Token effect
+
+与条目数量成正比，而非与场景散文的长度成正比——大致每个主体一行短文本，在每次请求中重复。一个处于 scene 行默认上限的场景，其开销只是完整块的一小部分；这正是「在每次请求中常驻」得以成立的前提。
+
+#### KV Cache effect
+
+对描述编辑保持前缀稳定，而描述编辑正是扮演会话逐轮发生的那种变化：花名册只列出 id、type 与名称，因此一次改写主体描述的 `scene_set` 会让常驻文本逐字节保持不变。主体加入、离开或被改名则确实会挪动它。由于花名册是该分区的最后一段文本，这类变化会保住它前面的 ruleset 前缀，而使其之后——也就是消息历史——的复用失效。这是常驻文本相对于追加所付出的代价，而把描述排除在花名册之外，正是把这一代价限制在罕见变化上的手段。
 
 ### Lorebook context
 

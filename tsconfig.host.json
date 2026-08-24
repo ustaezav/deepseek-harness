@@ -289,7 +289,7 @@
     { "path": "./packages/roleplay/character" },
     { "path": "./packages/roleplay/character-sillytavern" },
     { "path": "./packages/roleplay/session-config" },
-    { "path": "./packages/roleplay/memory-extract" },
+    { "path": "./packages/roleplay/character-llm" },
     { "path": "./packages/roleplay/prompt" },
     { "path": "./packages/guard/repeat-tool-reminder" },
     { "path": "./packages/extensions/cordis-host-runner" },

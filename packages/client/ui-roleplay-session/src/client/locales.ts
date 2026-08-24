@@ -17,7 +17,6 @@ export const zh = {
   'lorebook.hint': '所选世界书会随本会话一同记录；命中关键词的条目会在每一步注入对话。',
   'lorebook.empty': '还没有世界书。',
 
-
   'ruleset.label': '角色扮演规则集',
   'ruleset.toggle': '让规则集充当本会话的完整系统提示词',
   'ruleset.off': '关闭后，本会话改用部署自身的提示词栈，其中不含任何角色扮演指引。',
@@ -76,7 +75,6 @@ export const en: Record<RoleplaySessionKey, string> = {
   'lorebook.label': 'Lorebooks',
   'lorebook.hint': 'Selected lorebooks are recorded with this session; entries whose keys are spoken are injected into the conversation at each step.',
   'lorebook.empty': 'No lorebooks yet.',
-
 
   'ruleset.label': 'Roleplay ruleset',
   'ruleset.toggle': 'Make the ruleset this session\'s whole system prompt',

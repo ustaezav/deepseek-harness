@@ -37,6 +37,7 @@
     "@deepseek-ai/dsh-invariants": "workspace:^",
     "@deepseek-ai/dsh-llm": "workspace:^",
     "@deepseek-ai/dsh-roleplay-character": "workspace:^",
+    "@deepseek-ai/dsh-roleplay-scene": "workspace:^",
     "@deepseek-ai/dsh-roleplay-session-config": "workspace:^",
     "@deepseek-ai/dsh-scope": "workspace:^",
     "@deepseek-ai/dsh-session": "workspace:^",

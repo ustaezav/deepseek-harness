@@ -28,6 +28,7 @@ import { createScope } from '@deepseek-ai/dsh-scope'
 import { CharacterId, LorebookId } from '@deepseek-ai/dsh-roleplay-character'
 import type { Lorebook } from '@deepseek-ai/dsh-roleplay-character'
 import { foldRoleplayConfig } from '@deepseek-ai/dsh-roleplay-session-config'
+import { foldScene, renderSceneRoster } from '@deepseek-ai/dsh-roleplay-scene'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import { PERSONA_ORDER, PERSONA_SECTION } from '@deepseek-ai/dsh-system-prompt'
 import { collectLore, enforceCeilings, renderLore, scanText } from './lore.ts'
@@ -114,9 +115,10 @@ export const DEFAULT_ROLEPLAY_RULESET
   + 'The scene — who is present, where this is, what is in play — is your own'
   + ' standing record, kept with `scene_set` and `scene_remove`. Keep it'
   + ' current: when something you recorded changes, record the change in the'
-  + ' same reply you narrate it in, not as a separate message afterwards. It'
-  + ' was shown to you once when the session'
-  + ' opened and is not repeated on every request, so your own calls are the'
+  + ' same reply you narrate it in, not as a separate message afterwards.'
+  + ' Every subject on record is listed at the end of these instructions, by'
+  + ' id and name only; what each one currently says was shown to you once'
+  + ' when the session opened and is not repeated, so your own calls are the'
   + ' only thing keeping it true.\n\n'
   + 'Each recorded subject has a short `id`, shown in square brackets wherever'
   + ' the scene is listed. To change a subject already on record, call'
@@ -192,6 +194,15 @@ export const Config: z<Config> = z.object({
  * deployment's own prompt stack stands untouched: the fold is the only place
  * the choice is written, so "no selection yet" cannot be told apart from a
  * session that composed this row by accident.
+ *
+ * The scene roster is appended last, so it is the standing text nearest the
+ * conversation, and it rides an override rather than being part of the default
+ * text: a session that replaced the ruleset still needs to know which subjects
+ * its `scene_set` ids address. It is derived rather than configured, and it
+ * carries ids and names without descriptions — that is what makes it
+ * affordable on every request, because the roster changes only when a subject
+ * joins, leaves, or is renamed, while a description edit leaves the standing
+ * text and its prompt prefix untouched.
  * @param agent - the agent whose session carries the selection.
  * @param config - the row's prompting policy.
  * @returns the ruleset text, or `null` when this session takes no ruleset.
@@ -200,7 +211,8 @@ export function resolveRuleset(agent: Agent, config: Config): string | null {
   const selection = foldRoleplayConfig(agent.session.events)
   if (selection === null || !selection.rulesetEnabled) return null
   const ruleset = selection.rulesetOverride ?? DEFAULT_ROLEPLAY_RULESET
-  return config.inputMarks === true ? `${ruleset}\n\n${INPUT_MARKS_TEXT}` : ruleset
+  const marked = config.inputMarks === true ? `${ruleset}\n\n${INPUT_MARKS_TEXT}` : ruleset
+  return `${marked}\n\n${renderSceneRoster(foldScene(agent.session.events))}`
 }
 
 /**

@@ -21,6 +21,7 @@ import type {
   ExportedFile,
 } from '@deepseek-ai/dsh-roleplay-character-sillytavern/types'
 import type { createLibraryStore } from './store.ts'
+import type { OpeningPickerInjected } from './opening-slots.ts'
 
 /** The library store handle, as the two registrations share it. */
 export type LibraryStore = ReturnType<typeof createLibraryStore>
@@ -43,7 +44,7 @@ export interface MemoryCeilings {
  * into a visible message rather than swallowing it, because a save that
  * silently did nothing is the worst outcome an editor can have.
  */
-export interface LibraryInjected {
+export interface LibraryInjected extends OpeningPickerInjected {
   /** Read every stored card, already ordered by the Host. */
   listCharacters: () => Promise<CharacterCard[]>
   /** Create or replace one card. */

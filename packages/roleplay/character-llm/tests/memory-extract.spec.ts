@@ -210,11 +210,33 @@ describe('propose', () => {
       .rejects.toThrow(/unexpectedly requested a tool/u)
   })
 
-  it('rejects a reply cut off at the token cap rather than parsing half of it', async () => {
+  it('rejects a reply cut off at the token ceiling rather than parsing half of it', async () => {
     const b = await bench()
     b.adapter.finish = { type: 'finish', reason: { kind: 'max-tokens' } }
     await expect(b.ctx.characterMemoryExtract.propose(played(b)))
-      .rejects.toThrow(/reached maxOutputTokens/u)
+      .rejects.toThrow(/reached the output-token ceiling/u)
+  })
+
+  it('sends no cap at all when the row configures none, leaving the provider ceiling', async () => {
+    harness = await setupExtract({ maxOutputTokens: undefined })
+    await harness.ctx.characterLibrary.putCharacter(cardInput())
+    harness.adapter.reply = '{}'
+    const session = played(harness)
+    await harness.ctx.characterMemoryExtract.propose(session)
+
+    // Absent, not zero and not a sentinel: a provider reads a missing maxTokens
+    // as its own ceiling, which is the whole point of leaving the row unset.
+    expect(harness.adapter.dispatches[0]?.options).not.toHaveProperty('maxTokens')
+    const [request] = session.events.filter(event => event.type === 'roleplay/memory-request')
+    expect(request?.data).not.toHaveProperty('maxTokens')
+  })
+
+  it('runs on the deployment default when the row pins nothing and the session routed nothing', async () => {
+    harness = await setupExtract({}, 'unset', { provider: PROVIDER, model: 'house-model' })
+    await harness.ctx.characterLibrary.putCharacter(cardInput())
+    harness.adapter.reply = '{}'
+    await harness.ctx.characterMemoryExtract.propose(played(harness))
+    expect(harness.adapter.dispatches[0]?.options.model).toBe('house-model')
   })
 
   it('fails naming both remedies when neither route arm resolves', async () => {

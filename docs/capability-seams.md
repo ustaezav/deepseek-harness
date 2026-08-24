@@ -70,9 +70,10 @@ flowchart LR
   svc_characterCodec["ctx.characterCodec<br/>SillyTavern card and world-info interchange"]
   pkg_client_ui_roleplay_library["client-ui-roleplay-library"]
   svc_roleplayConfig["ctx.roleplayConfig<br/>One session's roleplay selection"]
-  pkg_roleplay_memory_extract["roleplay-memory-extract"]
+  pkg_roleplay_character_llm["roleplay-character-llm"]
   svc_characterMemoryExtract["ctx.characterMemoryExtract<br/>Character memory extraction and gated apply"]
   pkg_client_ui_roleplay_session["client-ui-roleplay-session"]
+  svc_characterOpeningCompose["ctx.characterOpeningCompose<br/>One session's composed opening"]
   svc_workspaceRegistry["ctx.workspaceRegistry<br/>Workspace entity registry"]
   svc_sessionQuery["ctx.sessionQuery<br/>Session reads, traces, filters, and search"]
   pkg_session_reference["session-reference"]
@@ -259,8 +260,9 @@ flowchart LR
   pkg_plan_mode --> svc_planMode
   pkg_pwsh_local --> svc_shell
   pkg_roleplay_character --> svc_characterLibrary
+  pkg_roleplay_character_llm --> svc_characterMemoryExtract
+  pkg_roleplay_character_llm --> svc_characterOpeningCompose
   pkg_roleplay_character_sillytavern --> svc_characterCodec
-  pkg_roleplay_memory_extract --> svc_characterMemoryExtract
   pkg_roleplay_session_config --> svc_roleplayConfig
   pkg_sandbox --> svc_sandbox
   pkg_sandbox_local --> svc_sandbox
@@ -334,6 +336,7 @@ flowchart LR
   svc_characterLibrary --> pkg_roleplay_prompt
   svc_characterLibrary --> pkg_roleplay_session_config
   svc_characterMemoryExtract --> pkg_client_ui_roleplay_session
+  svc_characterOpeningCompose --> pkg_client_ui_roleplay_session
   svc_clientModules --> pkg_hmr
   svc_codeRuntime --> pkg_tools
   svc_compaction --> pkg_compaction_basic
@@ -459,7 +462,8 @@ flowchart LR
 | `ctx.characterLibrary` | `core` | [`roleplay-character`](../packages/roleplay/character) | - | [`roleplay-prompt`](../packages/roleplay/prompt), [`roleplay-session-config`](../packages/roleplay/session-config) | - | Owns the durable roleplay storage domain and both record timestamps; consumers resolve a selected card and never write one. |
 | `ctx.characterCodec` | `core` | [`roleplay-character-sillytavern`](../packages/roleplay/character-sillytavern) | - | [`client-ui-roleplay-library`](../packages/client/ui-roleplay-library) | - | Provider over the library Definition: owns the V2/V3 card and world-info formats and the identity an import lands under, while the library owns the records and never learns a format. |
 | `ctx.roleplayConfig` | `core` | [`roleplay-session-config`](../packages/roleplay/session-config) | - | [`roleplay-prompt`](../packages/roleplay/prompt) | - | Sole writer of the roleplay/config log event and owner of its projection; the persona and skill installations read the same fold. |
-| `ctx.characterMemoryExtract` | `core` | [`roleplay-memory-extract`](../packages/roleplay/memory-extract) | - | [`client-ui-roleplay-session`](../packages/client/ui-roleplay-session) | - | Consumer over the library and the selection: one user-triggered auxiliary model call proposes memories and card edits and writes nothing, and a separate apply writes only the parts a person accepted. |
+| `ctx.characterMemoryExtract` | `core` | [`roleplay-character-llm`](../packages/roleplay/character-llm) | - | [`client-ui-roleplay-session`](../packages/client/ui-roleplay-session) | - | Consumer over the library and the selection: one user-triggered auxiliary model call proposes memories and card edits and writes nothing, and a separate apply writes only the parts a person accepted. |
+| `ctx.characterOpeningCompose` | `core` | [`roleplay-character-llm`](../packages/roleplay/character-llm) | - | [`client-ui-roleplay-session`](../packages/client/ui-roleplay-session) | - | Consumer over the library: one user-triggered auxiliary model call composes a greeting and an opening scene from a card, its memories, and an optional instruction, and writes nothing; the selection service records what a person accepts. |
 | `ctx.workspaceRegistry` | `core` | [`workspace`](../packages/workspace/workspace) | - | `apiproxy` | - | Owns WorkspaceId-branded records over the domain facility; stable sessionIds accounts drive Host RPC and GUI projections. |
 | `ctx.sessionQuery` | `seam` | [`session-query`](../packages/session-query/session-query) | [`session-query-sqlite`](../packages/session-query/session-query-sqlite) | [`session-reference`](../packages/context/session-reference), [`tool-session-query`](../packages/session-query/tool-session-query) | - | The interface supplies exact reads, filters, and traces; its concrete backend adds full-text reconciliation, ranking, snippets, and cursor generations, while the model consumer owns workspace authority and cursor-free rendering. |
 | `ctx.fileReferences` | `seam` | [`file-reference`](../packages/context/file-reference) | [`file-reference-local`](../packages/context/file-reference-local) | - | - | The interface returns path-only completion candidates within the addressed Agent cwd through its unary Remote contract; providers own namespace access and ranking without reading file contents. |

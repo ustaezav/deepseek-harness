@@ -608,6 +608,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'characterOpeningCompose',
+    summary: 'One user-triggered composition path over the character library: build an opening, return it, and leave every durable surface as it was.',
+    description: 'One user-triggered composition path over the character library: build an opening, return it, and leave every durable surface as it was.',
+    methods: [
+      {
+        signature: '@Remote(\'compose\') async compose(session: Session, characterId: string, instruction?: string): Promise<SessionOpening>',
+        description: 'Compose one opening for a card the person has chosen but not yet recorded.\n\nThe character is a parameter rather than a read of the session\'s selection: the whole point is to compose before anything is recorded, so at this moment the session names no card.',
+        parameters: [{ name: 'session', description: 'the live session, resolved from the caller\'s session id.' }, { name: 'characterId', description: 'the card the opening is for.' }, { name: 'instruction', description: 'what the person asked the opening to be, when they asked for anything.' }],
+        returns: 'the composed opening, carrying its character and the route that produced it.',
+        throws: ['Error when the session already holds a turn, the card is not in the library, the instruction exceeds its ceiling, no route resolves, or the model reply does not validate.'],
+      },
+    ],
+  },
+  {
     key: 'clientModules',
     summary: 'The web plugin table service: incremental `dsh.client` scan + wire composition + bundle route + index tap.',
     description: 'The web plugin table service: incremental `dsh.client` scan + wire composition + bundle route + index tap. Construction runs the activation scan synchronously — a malformed declaration or missing bundle among the already-loaded entries aggregates into one loud throw (FAILED fiber; the boot activation audit reports it).',
@@ -1238,9 +1252,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the selection, or `null` when the session has never made one.',
       },
       {
-        signature: '@Remote(\'set\') set(session: Session, config: RoleplayConfig): RoleplayConfig',
-        description: 'Replace one session\'s whole selection. Referenced cards and lorebooks must exist in the library now: a selection naming a record nobody can resolve would replay into a session with no persona and no explanation.\n\nThe change takes effect on the session\'s next request — the persona consumer re-resolves on this event, and the skill layer is read at each step boundary.',
-        parameters: [{ name: 'session', description: 'the live session, resolved from the caller\'s session id.' }, { name: 'config', description: 'the whole replacement selection.' }],
+        signature: '@Remote(\'set\') set(session: Session, config: RoleplayConfig, opening?: SessionOpening): RoleplayConfig',
+        description: 'Replace one session\'s whole selection. Referenced cards and lorebooks must exist in the library now: a selection naming a record nobody can resolve would replay into a session with no persona and no explanation.\n\nThe change takes effect on the session\'s next request — the persona consumer re-resolves on this event, and the skill layer is read at each step boundary.\n\nAn opening may be supplied for a selection that changes the character. It replaces the card\'s `first_mes` and `initialScene` outright rather than merging with either, and it is consumed here rather than stored: a selection is standing state and an opening happens once. Supplying one for a selection that cannot open anything is rejected rather than ignored, so a greeting a person waited for is never silently discarded.',
+        parameters: [{ name: 'session', description: 'the live session, resolved from the caller\'s session id.' }, { name: 'config', description: 'the whole replacement selection.' }, { name: 'opening', description: 'the opening to record instead of the card\'s own, when the person chose one.' }],
         returns: 'the selection exactly as recorded.',
       },
       {
@@ -3468,7 +3482,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'GenerateOptions',
-    declaration: 'export interface GenerateOptions {\n    provider: string;\n    model: string;\n    reasoningEffort?: ReasoningEffortId;\n    messages: Message[];\n    system?: string;\n    tools?: ToolSchema[];\n    temperature?: number;\n    maxTokens?: number;\n    stop?: string[];\n    signal?: AbortSignal;\n    sessionId?: Branded<\'SessionId\'>;\n    purpose?: \'compaction\' | \'session-title\' | \'roleplay-memory-extract\';\n}',
+    declaration: 'export interface GenerateOptions {\n    provider: string;\n    model: string;\n    reasoningEffort?: ReasoningEffortId;\n    messages: Message[];\n    system?: string;\n    tools?: ToolSchema[];\n    temperature?: number;\n    maxTokens?: number;\n    stop?: string[];\n    signal?: AbortSignal;\n    sessionId?: Branded<\'SessionId\'>;\n    purpose?: \'compaction\' | \'session-title\' | \'roleplay-memory-extract\' | \'roleplay-opening-compose\';\n}',
   },
   {
     name: 'GenericCallView',
@@ -3875,6 +3889,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface OneShotSubagentDescriptorData extends SubagentDescriptorBase {\n    readonly mode: \'one-shot\';\n    readonly label?: string;\n}',
   },
   {
+    name: 'OpeningOrigin',
+    declaration: 'export type OpeningOrigin = {\n    kind: \'card\';\n} | {\n    kind: \'alternate\';\n    index: number;\n} | {\n    kind: \'composed\';\n    provider: string;\n    model: string;\n};',
+  },
+  {
     name: 'PermissionSelect',
     declaration: 'export interface PermissionSelect {\n    options: PresetOption[];\n    currentValue: string;\n}',
   },
@@ -4257,6 +4275,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionLogSnapshot',
     declaration: 'export interface SessionLogSnapshot {\n    session: SessionHeader;\n    events: SessionEvent[];\n}',
+  },
+  {
+    name: 'SessionOpening',
+    declaration: 'export interface SessionOpening {\n    characterId: CharacterId;\n    greeting: string;\n    scene: SceneEntry[];\n    origin: OpeningOrigin;\n}',
   },
   {
     name: 'SessionPersistenceRevision',

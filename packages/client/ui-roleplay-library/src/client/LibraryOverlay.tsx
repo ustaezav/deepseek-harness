@@ -12,13 +12,18 @@
  * otherwise would promise a restore the shell cannot perform.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import clsx from 'clsx'
 import {
-  Button, RiskConfirmation, base64FromBytes, bytesFromBase64, downloadBlob,
+  Button, IconCloseOutline16, IconDownloadOutline16, IconPlusOutline16, IconSearchOutline16,
+  Input, RiskConfirmation, base64FromBytes, bytesFromBase64, downloadBlob,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { CharacterCard, Lorebook } from '@deepseek-ai/dsh-roleplay-character/types'
+import { CardGrid } from './CardGrid.tsx'
 import { CharacterEditor } from './CharacterEditor.tsx'
 import { LorebookEditor } from './LorebookEditor.tsx'
-import { RecordList, type RecordRow } from './RecordList.tsx'
+import { RecordList } from './RecordList.tsx'
+import type { RecordActions as Verbs, RecordRow } from './records.ts'
+import { payloadFromTransfer } from './import-sources.ts'
 import {
   blankCharacter,
   blankLorebook,
@@ -27,6 +32,8 @@ import {
   duplicateLorebook,
 } from './drafts.ts'
 import type { LibraryOverlayProps } from './slots.ts'
+import { chosenOpening, OpeningPicker } from './OpeningPicker.tsx'
+import type { CardOpenings, OpeningChoice, SessionOpening } from './opening-slots.ts'
 import css from './LibraryOverlay.module.css'
 
 /** Suffix marking a duplicated record, so two rows are never indistinguishable. */
@@ -51,7 +58,8 @@ export function LibraryOverlay(props: LibraryOverlayProps) {
     listLorebooks, putLorebook, deleteLorebook,
     listMemories, deleteMemory, memoryCeilings,
     importCard, exportCard, importLorebook, exportLorebook,
-    newId, usePins, togglePin, playCharacter,
+    newId, usePins, togglePin,
+    beginPlay, composeOpening, commitPlay, cancelPlay,
   } = props
   const pinned = usePins(value => value)
   const open = useStore(state => state.open)
@@ -65,6 +73,19 @@ export function LibraryOverlay(props: LibraryOverlayProps) {
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
+  // The card whose opening is being chosen. The play it belongs to is held in
+  // the apply closure; this is only what the modal draws.
+  const [opening, setOpening] = useState<CharacterCard | null>(null)
+  const [choice, setChoice] = useState<OpeningChoice>({ kind: 'card' })
+  const [draft, setDraft] = useState<SessionOpening | null>(null)
+  const [composing, setComposing] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [composeFailure, setComposeFailure] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  // Drag events fire for every child the pointer crosses, so the highlight
+  // follows a depth count rather than the last enter/leave it happened to see.
+  const [dropping, setDropping] = useState(false)
+  const dragDepth = useRef(0)
   const filePicker = useRef<HTMLInputElement | null>(null)
 
   const reload = useCallback(async () => {
@@ -81,8 +102,6 @@ export function LibraryOverlay(props: LibraryOverlayProps) {
   useEffect(() => {
     if (open) void reload()
   }, [open, reload])
-
-  if (!open) return null
 
   const run = async (
     operation: () => Promise<unknown>,
@@ -114,6 +133,38 @@ export function LibraryOverlay(props: LibraryOverlayProps) {
     }, 'error.import')
   }
 
+  /**
+   * Read one dropped or pasted document into the library. Text has no filename
+   * to read a format or a lorebook name from, so it is always JSON and takes a
+   * translated stand-in name.
+   */
+  const importText = (text: string): void => {
+    void run(async () => {
+      const base64 = base64FromBytes(new TextEncoder().encode(text))
+      if (tab === 'lorebooks') await importLorebook(base64, t('import.pasted'))
+      else await importCard(base64, 'json')
+    }, 'error.import')
+  }
+
+  /** Take whatever a drop or a paste carried, if it carried anything usable. */
+  const importTransfer = (data: DataTransfer | null): void => {
+    const payload = payloadFromTransfer(data)
+    if (payload === undefined) return
+    if (payload.kind === 'file') importPicked(payload.file)
+    else importText(payload.text)
+  }
+
+  // The paste listener is on the document because the library page holds no
+  // focus of its own: a person pastes a card with the page merely open.
+  useEffect(() => {
+    if (!open) return
+    const onPaste = (event: ClipboardEvent) => { importTransfer(event.clipboardData) }
+    document.addEventListener('paste', onPaste)
+    return () => { document.removeEventListener('paste', onPaste) }
+  })
+
+  if (!open) return null
+
   /** Write one record out and hand the bytes to the browser's download manager. */
   const exportRecord = (id: string, format: 'json' | 'png'): void => {
     void run(async () => {
@@ -134,6 +185,17 @@ export function LibraryOverlay(props: LibraryOverlayProps) {
     subtitle: t('list.entryCount', { n: book.entries.length }),
   }))
 
+  // Search is a plain name contains, case-folded. A library is browsed by the
+  // name a person remembers, and anything cleverer would rank matches nobody
+  // asked to have ranked.
+  const needle = query.trim().toLocaleLowerCase()
+  const matching = (rows: readonly RecordRow[]): RecordRow[] => needle.length === 0
+    ? [...rows]
+    : rows.filter(row => row.title.toLocaleLowerCase().includes(needle))
+
+  const emptyFor = (key: 'list.empty.characters' | 'list.empty.lorebooks'): string =>
+    needle.length === 0 ? t(key) : t('list.empty.search', { query: query.trim() })
+
   const requestDelete = (kind: 'characters' | 'lorebooks', id: string): void => {
     const rows = kind === 'characters' ? characterRows : lorebookRows
     const row = rows.find(candidate => candidate.id === id)
@@ -152,8 +214,84 @@ export function LibraryOverlay(props: LibraryOverlayProps) {
     )
   }
 
+  const characterVerbs: Verbs = {
+    onEdit: (id) => {
+      const card = characters.find(candidate => candidate.id === id)
+      if (card !== undefined) actions.editCharacter(characterDraft(card))
+    },
+    onDuplicate: (id) => {
+      const card = characters.find(candidate => candidate.id === id)
+      if (card === undefined) return
+      void run(() => putCharacter(duplicateCharacter(card, newId(), COPY_SUFFIX)), 'error.save')
+    },
+    onDelete: (id) => { requestDelete('characters', id) },
+    onExport: exportRecord,
+    onPlay: (id) => {
+      const card = characters.find(candidate => candidate.id === id)
+      if (card === undefined) return
+      void run(async () => {
+        // The session is resolved before the picker opens because composing
+        // appends its request to one. A card with no session to play in plays
+        // nothing, exactly as before.
+        if (!await beginPlay(id)) return
+        setChoice({ kind: 'card' })
+        setDraft(null)
+        setComposeFailure(null)
+        setOpening(card)
+      }, 'error.play')
+    },
+    pinned,
+    onTogglePin: togglePin,
+  }
+
+  const lorebookVerbs: Verbs = {
+    onEdit: (id) => {
+      const book = lorebooks.find(candidate => candidate.id === id)
+      if (book !== undefined) actions.editLorebook(book)
+    },
+    onDuplicate: (id) => {
+      const book = lorebooks.find(candidate => candidate.id === id)
+      if (book === undefined) return
+      void run(() => putLorebook(duplicateLorebook(book, newId(), COPY_SUFFIX)), 'error.save')
+    },
+    onDelete: (id) => { requestDelete('lorebooks', id) },
+    onExport: exportRecord,
+  }
+
+  const editing = characterDraftState !== null || lorebookDraftState !== null
+
   return (
-    <section className={css.page} aria-label={t('page.title')}>
+    <section
+      className={css.page}
+      aria-label={t('page.title')}
+      onDragEnter={(event) => {
+        if (payloadFromTransfer(event.dataTransfer) === undefined && event.dataTransfer.items.length === 0) return
+        dragDepth.current += 1
+        setDropping(true)
+      }}
+      onDragOver={(event) => { event.preventDefault() }}
+      onDragLeave={() => {
+        dragDepth.current -= 1
+        if (dragDepth.current <= 0) {
+          dragDepth.current = 0
+          setDropping(false)
+        }
+      }}
+      onDrop={(event) => {
+        event.preventDefault()
+        dragDepth.current = 0
+        setDropping(false)
+        importTransfer(event.dataTransfer)
+      }}
+    >
+      {dropping && (
+        <div className={css.dropVeil} aria-hidden="true">
+          <span className={css.dropHint}>
+            <IconDownloadOutline16 />
+            {t('drop.hint')}
+          </span>
+        </div>
+      )}
       <header className={css.header}>
         <h2 className={css.heading}>{t('page.title')}</h2>
         <nav className={css.tabs}>
@@ -174,17 +312,32 @@ export function LibraryOverlay(props: LibraryOverlayProps) {
             {t('tab.lorebooks')}
           </Button>
         </nav>
-        <Button size="sm" aria-label={t('page.close')} onClick={() => { actions.close() }}>✕</Button>
+        <Button
+          size="sm"
+          aria-label={t('page.close')}
+          icon={<IconCloseOutline16 />}
+          onClick={() => { actions.close() }}
+        />
       </header>
 
       {failure !== null && <p className={css.failure} role="alert">{failure}</p>}
 
-      <div className={css.panes}>
+      <div className={clsx(css.panes, editing && css.panesEditing)}>
         <div className={css.listPane}>
           <div className={css.listActions}>
+            <Input
+              className={css.search as string}
+              type="search"
+              icon={<IconSearchOutline16 />}
+              aria-label={t('search.label')}
+              placeholder={t('search.placeholder')}
+              value={query}
+              onChange={(event) => { setQuery(event.target.value) }}
+            />
             <Button
               variant="outline"
               size="sm"
+              icon={<IconPlusOutline16 />}
               onClick={() => {
                 if (tab === 'characters') actions.editCharacter(blankCharacter(newId(), t('character.new')))
                 else actions.editLorebook(blankLorebook(newId(), t('lorebook.new')))
@@ -217,58 +370,31 @@ export function LibraryOverlay(props: LibraryOverlayProps) {
           </div>
           {tab === 'characters'
             ? (
-              <RecordList
-                rows={characterRows}
-                emptyText={t('list.empty.characters')}
+              <CardGrid
+                rows={matching(characterRows)}
+                emptyText={emptyFor('list.empty.characters')}
+                selectedId={characterDraftState?.id ?? null}
                 t={t}
-                onEdit={(id) => {
-                  const card = characters.find(candidate => candidate.id === id)
-                  if (card !== undefined) actions.editCharacter(characterDraft(card))
-                }}
-                onDuplicate={(id) => {
-                  const card = characters.find(candidate => candidate.id === id)
-                  if (card === undefined) return
-                  void run(
-                    () => putCharacter(duplicateCharacter(card, newId(), COPY_SUFFIX)),
-                    'error.save',
-                  )
-                }}
-                onExport={exportRecord}
-                onPlay={(id) => {
-                  void run(async () => {
-                    await playCharacter(id)
-                    actions.close()
-                  }, 'error.play')
-                }}
-                pinned={pinned}
-                onTogglePin={togglePin}
-                onDelete={(id) => { requestDelete('characters', id) }}
+                verbs={characterVerbs}
               />
             )
             : (
               <RecordList
-                rows={lorebookRows}
-                emptyText={t('list.empty.lorebooks')}
+                rows={matching(lorebookRows)}
+                emptyText={emptyFor('list.empty.lorebooks')}
+                selectedId={lorebookDraftState?.id ?? null}
                 t={t}
-                onEdit={(id) => {
-                  const book = lorebooks.find(candidate => candidate.id === id)
-                  if (book !== undefined) actions.editLorebook(book)
-                }}
-                onDuplicate={(id) => {
-                  const book = lorebooks.find(candidate => candidate.id === id)
-                  if (book === undefined) return
-                  void run(
-                    () => putLorebook(duplicateLorebook(book, newId(), COPY_SUFFIX)),
-                    'error.save',
-                  )
-                }}
-                onExport={exportRecord}
-                onDelete={(id) => { requestDelete('lorebooks', id) }}
+                verbs={lorebookVerbs}
               />
             )}
         </div>
 
         <div className={css.editorPane}>
+          {!editing && (
+            <p className={css.editorEmpty}>
+              {t(tab === 'characters' ? 'editor.empty.characters' : 'editor.empty.lorebooks')}
+            </p>
+          )}
           {characterDraftState !== null && (
             <CharacterEditor
               draft={characterDraftState}
@@ -320,6 +446,61 @@ export function LibraryOverlay(props: LibraryOverlayProps) {
         onCancel={() => { actions.cancelDelete() }}
         onConfirm={confirmDelete}
       />
+
+      {opening !== null && (
+        <OpeningPicker
+          openings={openingsOf(opening)}
+          draft={draft}
+          choice={choice}
+          composing={composing}
+          starting={starting}
+          failure={composeFailure}
+          t={t}
+          onChoose={setChoice}
+          onCompose={(instruction) => {
+            setComposeFailure(null)
+            setComposing(true)
+            const typed = instruction.trim()
+            void (async () => {
+              try {
+                setDraft(await composeOpening(typed.length === 0 ? undefined : typed))
+              } catch (error) {
+                setComposeFailure(t('opening.failure.compose', { message: reason(error) }))
+              } finally {
+                setComposing(false)
+              }
+            })()
+          }}
+          onEdit={setDraft}
+          onAccept={() => {
+            setStarting(true)
+            void (async () => {
+              try {
+                await commitPlay(chosenOpening(choice, openingsOf(opening), draft, opening.id))
+                setOpening(null)
+                actions.close()
+              } catch (error) {
+                setFailure(t('error.play', { message: reason(error) }))
+              } finally {
+                setStarting(false)
+              }
+            })()
+          }}
+          onCancel={() => {
+            cancelPlay()
+            setOpening(null)
+          }}
+        />
+      )}
     </section>
   )
+}
+
+/**
+ * The openings one card carries, reduced to what the picker renders.
+ * @param card - the card about to be played.
+ * @returns its own greeting and its alternates, in card order.
+ */
+function openingsOf(card: CharacterCard): CardOpenings {
+  return { greeting: card.first_mes, alternates: card.alternate_greetings }
 }

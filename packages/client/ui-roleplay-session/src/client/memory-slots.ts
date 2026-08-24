@@ -6,7 +6,7 @@
  * component that implements it, and so a later move to its own package is a
  * file move rather than an untangling.
  */
-import type { AcceptedProposal, MemoryProposal } from '@deepseek-ai/dsh-roleplay-memory-extract/types'
+import type { AcceptedProposal, MemoryProposal } from '@deepseek-ai/dsh-roleplay-character-llm/types'
 import type { Translate } from './slots.ts'
 
 export type {
@@ -14,7 +14,7 @@ export type {
   MemoryProposal,
   ProposedCardEdit,
   ProposedMemory,
-} from '@deepseek-ai/dsh-roleplay-memory-extract/types'
+} from '@deepseek-ai/dsh-roleplay-character-llm/types'
 
 /** What the gate needs from the Host, resolved in the panel's apply closure. */
 export interface MemoryGateInjected {

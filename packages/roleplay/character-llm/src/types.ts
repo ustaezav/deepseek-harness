@@ -1,11 +1,12 @@
 /**
- * Pure types of the memory-extraction path: what the model may propose, what a
- * person may accept, and the ONE home of the `roleplay/memory-request` durable
- * event declaration. Free of this package's value imports, so the browser gate
+ * Pure types of this package's two auxiliary calls: what the extraction may
+ * propose, what a person may accept, and the ONE home of the
+ * `roleplay/memory-request` and `roleplay/opening-request` durable event
+ * declarations. Free of this package's value imports, so the browser gate
  * reads the same records the Host writes without pulling a Host service into a
  * client program.
  *
- * @module @deepseek-ai/dsh-roleplay-memory-extract/types
+ * @module @deepseek-ai/dsh-roleplay-character-llm/types
  */
 
 import type { Message } from '@deepseek-ai/dsh-llm'
@@ -88,8 +89,20 @@ export interface RoleplayMemoryRequestEventData {
   readonly system?: string
   /** Exact auxiliary message list, after the input ceiling dropped any oldest messages. */
   readonly messages: Message[]
-  /** Exact auxiliary output-token cap. */
-  readonly maxTokens: number
+  /** Exact auxiliary output-token cap; absent when the request carried none. */
+  readonly maxTokens?: number
+}
+
+/** Exact model-visible request recorded before one opening-compose dispatch. */
+export interface RoleplayOpeningRequestEventData {
+  /** The character the opening is for. */
+  readonly characterId: string
+  /** Exact auxiliary LLM route. */
+  readonly route: { provider: string; model: string }
+  /** Exact auxiliary message list. */
+  readonly messages: Message[]
+  /** Exact auxiliary output-token cap; absent when the request carried none. */
+  readonly maxTokens?: number
 }
 
 declare module '@deepseek-ai/dsh-session/types' {
@@ -103,9 +116,24 @@ declare module '@deepseek-ai/dsh-session/types' {
      * @param route - the exact auxiliary provider and model.
      * @param system - the exact auxiliary system prompt, when the request carried one.
      * @param messages - the exact auxiliary message list as dispatched.
-     * @param maxTokens - the exact auxiliary output-token cap.
+     * @param maxTokens - the exact auxiliary output-token cap, when the request carried one.
      * @dshScopeScan unsupported
      */
     'roleplay/memory-request': RoleplayMemoryRequestEventData
+    /**
+     * Log-only pre-dispatch record of one opening-compose model request.
+     * `deriveMessages()` ignores it, so it never enters a later request; it
+     * exists because every model request built from a session must be
+     * reconstructable from that session's log. It carries no flag for whether
+     * the person supplied an instruction: that is readable from `messages` in
+     * this same record, and a second representation of one fact can only drift
+     * from the first.
+     * @param characterId - the character the opening is for.
+     * @param route - the exact auxiliary provider and model.
+     * @param messages - the exact auxiliary message list as dispatched.
+     * @param maxTokens - the exact auxiliary output-token cap, when the request carried one.
+     * @dshScopeScan unsupported
+     */
+    'roleplay/opening-request': RoleplayOpeningRequestEventData
   }
 }

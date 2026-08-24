@@ -8,6 +8,7 @@
 |---|---|---|
 | `character/` | 在一个 `roleplay` 存储域之上持久保存角色卡与 lorebook 的库，并提供浏览器编辑器调用的 `@Remote` 方法 | `ctx.characterLibrary` |
 | `character-sillytavern/` | Service Provider：SillyTavern V2/V3 角色卡与 world-info 编解码器，以及库页面调用的导入导出 `@Remote` | `ctx.characterCodec` |
+| `character-llm/` | 消费方：由人触发的、关于某个角色的辅助模型调用——抽取会提出记忆与卡片改动，另一个独立的 apply 只写入被接受的部分 | `ctx.characterMemoryExtract` |
 | `scene/` | `SceneEntry` 记录、`scene/set` 与 `scene/remove` 日志事件、`scene` 投影、`scene_set`／`scene_remove` 工具，以及场景提示词块 | — |
 | `session-config/` | `roleplay/config` 日志事件、`roleplayConfig` 投影，以及浏览器写入单个会话选择所用的 `@Remote` | `ctx.roleplayConfig` |
 | `prompt/` | 消费方：把会话选定的角色卡渲染为 agent 作用域的 `deployment:persona` 分区 | — |

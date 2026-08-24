@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-24-auxiliary-route-falls-back-to-the-default-model.md
+2026-08-24-auxiliary-route-falls-back-to-the-default-model.md: e400f9bee5611b834dceda887d102878dfbb1ed2
+2026-08-24-auxiliary-route-falls-back-to-the-default-model.zh.md: 8189675448f1b21b372aeccf4fa0ca8e15672654

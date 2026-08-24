@@ -14,6 +14,8 @@ import type { CharacterCardInput } from '@deepseek-ai/dsh-roleplay-character'
 import RoleplaySessionConfigService from '@deepseek-ai/dsh-roleplay-session-config'
 import CharacterMemoryExtractService from '../src/index.ts'
 import type { Config } from '../src/index.ts'
+import CharacterOpeningComposeService from '../src/opening.ts'
+import type { Config as OpeningConfig } from '../src/opening.ts'
 
 export const PROVIDER = 'stub-provider'
 export const MODEL = 'stub-model'
@@ -61,13 +63,25 @@ export interface ExtractHarness {
 }
 
 /** The row config these tests do not vary; every mount must still state it. */
-function extractConfig(overrides: Partial<Config> = {}): Config {
+/**
+ * Extraction config overrides. `maxOutputTokens` is spelled out so a spec can
+ * pass it explicitly as `undefined` to mean "this row sets no cap", which
+ * `exactOptionalPropertyTypes` otherwise forbids and a destructuring default
+ * would silently turn back into the default. {@link ComposeOverrides} spells
+ * out its route pair for the same reason.
+ */
+export type ExtractOverrides =
+  Omit<Partial<Config>, 'maxOutputTokens'> & { maxOutputTokens?: number | undefined }
+
+function extractConfig(overrides: ExtractOverrides = {}): Config {
+  const { maxOutputTokens, ...rest } = overrides
+  const cap = 'maxOutputTokens' in overrides ? maxOutputTokens : 2048
   return {
-    maxOutputTokens: 2048,
     timeoutMs: 30_000,
     maxInputBytes: 400_000,
     maxProposedEntries: 8,
-    ...overrides,
+    ...rest,
+    ...cap === undefined ? {} : { maxOutputTokens: cap },
   }
 }
 
@@ -79,8 +93,9 @@ function extractConfig(overrides: Partial<Config> = {}): Config {
  * @returns the composed harness.
  */
 export async function setupExtract(
-  config: Partial<Config> = {},
+  config: ExtractOverrides = {},
   route: 'configured' | 'unset' = 'configured',
+  defaultModel?: { provider: string; model: string },
 ): Promise<ExtractHarness> {
   const root = await mkdtemp(join(tmpdir(), 'dsh-roleplay-extract-test-'))
   const ctx = new Context()
@@ -97,6 +112,11 @@ export async function setupExtract(
     maxInjectedMemories: 32,
     maxInjectedChars: 8000,
   })
+  // Stands in for the base layer's agent-default-model service, which the
+  // route's last arm reads through ctx.get rather than injecting.
+  if (defaultModel !== undefined) {
+    ctx.provide('agentDefaultModel', { currentSelection: () => defaultModel } as never)
+  }
   await ctx.plugin(CharacterMemoryExtractService, extractConfig({
     ...route === 'configured' ? { provider: PROVIDER, model: MODEL } : {},
     ...config,
@@ -129,5 +149,77 @@ export function cardInput(overrides: Partial<CharacterCardInput> = {}): Characte
     initialScene: [],
     extensions: {},
     ...overrides,
+  }
+}
+
+/** A composed host with the library, the selection service, and the compose service. */
+export interface ComposeHarness extends ExtractHarness {
+  readonly ctx: Context
+}
+
+/**
+ * Compose row overrides. The route pair and the cap are spelled out so a spec
+ * can pass each explicitly as `undefined` to mean "this row pins no route" and
+ * "this row sets no cap", which `exactOptionalPropertyTypes` otherwise forbids.
+ */
+export type ComposeOverrides = Omit<Partial<OpeningConfig>, 'provider' | 'model' | 'maxOutputTokens'>
+  & { provider?: string | undefined; model?: string | undefined; maxOutputTokens?: number | undefined }
+
+/** The compose row config these tests do not vary; every mount must still state it. */
+function composeConfig(overrides: ComposeOverrides = {}): OpeningConfig {
+  const { provider, model, maxOutputTokens, ...rest } = overrides
+  const pinned = 'provider' in overrides || 'model' in overrides
+    ? { ...provider === undefined ? {} : { provider }, ...model === undefined ? {} : { model } }
+    : { provider: PROVIDER, model: MODEL }
+  const cap = 'maxOutputTokens' in overrides ? maxOutputTokens : 2048
+  return {
+    ...pinned,
+    ...cap === undefined ? {} : { maxOutputTokens: cap },
+    timeoutMs: 30_000,
+    maxSceneEntries: 8,
+    maxInstructionChars: 500,
+    ...rest,
+  }
+}
+
+/**
+ * Compose the opening-compose service over real storage, a real session store,
+ * and a stubbed LLM seam.
+ * @param config - row overrides for the test at hand.
+ * @returns the composed harness.
+ */
+export async function setupCompose(
+  config: ComposeOverrides = {},
+  defaultModel?: { provider: string; model: string },
+): Promise<ComposeHarness> {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-roleplay-opening-test-'))
+  const ctx = new Context()
+  const adapter = new StubAdapter()
+  void new LlmRuntime(ctx)
+  ctx.llm.registerAdapter([PROVIDER], adapter)
+  await ctx.plugin(Storage)
+  await ctx.plugin(StorageJson, { root })
+  await ctx.plugin(StorageDomain, { backend: 'json' })
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(CharacterLibraryStore)
+  await ctx.plugin(RoleplaySessionConfigService, {
+    userName: 'Ren',
+    maxInjectedMemories: 32,
+    maxInjectedChars: 8000,
+  })
+  // Stands in for the base layer's agent-default-model service, which the
+  // route's last arm reads through ctx.get rather than injecting.
+  if (defaultModel !== undefined) {
+    ctx.provide('agentDefaultModel', { currentSelection: () => defaultModel } as never)
+  }
+  await ctx.plugin(CharacterOpeningComposeService, composeConfig(config))
+  return {
+    ctx,
+    adapter,
+    session: id => ctx.sessions.create(SessionId(id)),
+    async dispose() {
+      await ctx.fiber.dispose()
+      await rm(root, { recursive: true, force: true })
+    },
   }
 }

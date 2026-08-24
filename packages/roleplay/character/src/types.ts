@@ -192,3 +192,44 @@ export type CharacterMemoryInput =
   CharacterMemory extends infer M
     ? M extends CharacterMemory ? Omit<M, 'createdAt'> : never
     : never
+
+/**
+ * Where an opening's text came from, so the log does not claim a model wrote
+ * what a card author did.
+ *
+ * A `card` or `alternate` opening keeps the card provenance constant on the
+ * greeting it speaks, because the card author wrote that text. A `composed`
+ * opening names the route that produced it, because a model did, and a replay
+ * reading those fields may legitimately re-request it. An edited composed
+ * opening stays `composed`: the model wrote the draft, the person adjusted it,
+ * and a third category would name nothing the log needs to distinguish.
+ */
+export type OpeningOrigin =
+  | { kind: 'card' }
+  | { kind: 'alternate'; index: number }
+  | { kind: 'composed'; provider: string; model: string }
+
+/**
+ * One opening a person may record for a session, however it was obtained.
+ *
+ * It lives here rather than beside the service that composes one because the
+ * card already owns `first_mes`, `alternate_greetings`, and `initialScene`,
+ * and a resolved opening is exactly those three fields' resolved form. The
+ * placement is also what keeps the project-reference graph acyclic: the
+ * selection service reads this type and must not reference the LLM package to
+ * do it.
+ */
+export interface SessionOpening {
+  /**
+   * The character this opening was built for. The selection service rejects an
+   * opening whose id differs from the selection being recorded, so a panel that
+   * raced a card switch cannot put one character's words in another's mouth.
+   */
+  characterId: CharacterId
+  /** The greeting the character speaks, macro-expanded and free of any surviving `{{` group. */
+  greeting: string
+  /** The scene the session starts in; replaces the card's `initialScene` for this session. */
+  scene: SceneEntry[]
+  /** Where the text came from. */
+  origin: OpeningOrigin
+}

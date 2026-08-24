@@ -10,7 +10,7 @@ import messageFeedbackRemote from '@deepseek-ai/dsh-message-feedback/remote'
 import characterLibraryRemote from '@deepseek-ai/dsh-roleplay-character/remote'
 import characterCodecRemote from '@deepseek-ai/dsh-roleplay-character-sillytavern/remote'
 import roleplayConfigRemote from '@deepseek-ai/dsh-roleplay-session-config/remote'
-import memoryExtractRemote from '@deepseek-ai/dsh-roleplay-memory-extract/remote'
+import memoryExtractRemote from '@deepseek-ai/dsh-roleplay-character-llm/remote'
 import sessionReferencesRemote from '@deepseek-ai/dsh-session-reference/remote'
 import type { TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
 
@@ -24,7 +24,7 @@ export type {} from '@deepseek-ai/dsh-message-feedback/remote'
 export type {} from '@deepseek-ai/dsh-roleplay-character/remote'
 export type {} from '@deepseek-ai/dsh-roleplay-character-sillytavern/remote'
 export type {} from '@deepseek-ai/dsh-roleplay-session-config/remote'
-export type {} from '@deepseek-ai/dsh-roleplay-memory-extract/remote'
+export type {} from '@deepseek-ai/dsh-roleplay-character-llm/remote'
 export type {} from '@deepseek-ai/dsh-session-reference/remote'
 // The forwarded-event allowlist's selection seat: without it in the consumer's
 // compilation face `TypertRemoteEvent` is `never` and every `$on` call fails.

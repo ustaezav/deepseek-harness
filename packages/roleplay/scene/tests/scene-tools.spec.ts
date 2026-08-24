@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { CallId, createAssistantMessage } from '@deepseek-ai/dsh-llm'
+import { CallId, createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
@@ -388,6 +388,44 @@ describe('the staleness reminder', () => {
 
     await call(ctx, 'scene_set', entryArgs({ description: 'Back from the rail.' }), { agent })
     reply(agent.session, 'Teo coils rope.')
+    expect(await step(ctx, agent)).toEqual([])
+
+    reply(agent.session, 'The tide turns.')
+
+    expect(await step(ctx, agent)).toHaveLength(1)
+  })
+
+  /** Append the scene block a card selection logs, which is what introduces the scene. */
+  function introduce(session: Session): void {
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: scene.renderSceneContext([], false) }],
+      source: { kind: 'roleplay-scene', form: 'snapshot' },
+    }), { surfaceOp: 'append' })
+  }
+
+  it('says nothing in a session that was never given a scene', async () => {
+    const ctx = await reminderCtx()
+    const agent = agentWithSession()
+    // Selecting only a lorebook plays no card, so no scene block is ever
+    // injected. Nudging here would spend context pressing the model to invent
+    // state this session never asked it to keep.
+    reply(agent.session, 'Mira nods.')
+    reply(agent.session, 'She steps back from the rail.')
+    reply(agent.session, 'The fog thickens.')
+
+    expect(await step(ctx, agent)).toEqual([])
+  })
+
+  it('counts the streak from the block that introduced the scene, not from the session', async () => {
+    const ctx = await reminderCtx()
+    const agent = agentWithSession()
+    reply(agent.session, 'Mira nods.')
+    reply(agent.session, 'She steps back from the rail.')
+    reply(agent.session, 'The fog thickens.')
+    introduce(agent.session)
+    reply(agent.session, 'Teo coils rope.')
+    // The block states the whole scene, so a session told it is already stale
+    // would be contradicting the message right above it.
     expect(await step(ctx, agent)).toEqual([])
 
     reply(agent.session, 'The tide turns.')

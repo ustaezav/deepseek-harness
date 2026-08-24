@@ -1,10 +1,10 @@
-/** Package-owned memory-extraction invariants. @module @deepseek-ai/dsh-roleplay-memory-extract/invariant */
+/** Package-owned memory-extraction invariants. @module @deepseek-ai/dsh-roleplay-character-llm/invariant */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { InvariantFailure, InvariantInstaller } from '@deepseek-ai/dsh-invariants'
 import type { DomainChanged } from '@deepseek-ai/dsh-storage-domain'
 
-const PACKAGE_NAME = '@deepseek-ai/dsh-roleplay-memory-extract'
+const PACKAGE_NAME = '@deepseek-ai/dsh-roleplay-character-llm'
 
 /**
  * The domain and table this companion watches. Stated here rather than

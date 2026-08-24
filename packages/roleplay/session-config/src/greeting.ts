@@ -21,6 +21,19 @@ export interface GreetingTurn {
 }
 
 /**
+ * The turn a greeting occupies in a log that holds no turn yet.
+ *
+ * Shared with the supplied-opening path so both greetings land in the same
+ * position. Only the position is shared: the conditions {@link greetingTurn}
+ * returns `null` for are rejections on that path, and a shared `null` would
+ * reintroduce the silent discard those rejections exist to prevent.
+ * @returns the turn and step a greeting occupies.
+ */
+export function greetingPosition(): { turn: number; step: number } {
+  return { turn: 1, step: 1 }
+}
+
+/**
  * The greeting turn a session owes a newly selected card, or `null` when it
  * owes none.
  *
@@ -48,5 +61,5 @@ export function greetingTurn(
   if (priorCardSelections > 0) return null
   if (events.some(event => event.type === 'turn/start')) return null
   const text = expandCardMacros(card.first_mes, card.name, userName).trim()
-  return text.length === 0 ? null : { turn: 1, step: 1, text }
+  return text.length === 0 ? null : { ...greetingPosition(), text }
 }

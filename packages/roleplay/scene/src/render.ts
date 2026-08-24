@@ -35,6 +35,50 @@ export function renderScene(entries: readonly SceneEntry[]): string {
   return lines.join('\n')
 }
 
+/**
+ * Render the scene as a one-line-per-type roster of ids and names, with no
+ * descriptions.
+ *
+ * This is what a session's standing prompt can afford to carry on every
+ * request. The full block cannot: it is re-sent with each request, so every
+ * description edit would invalidate the prompt prefix and re-spend the whole
+ * scene's tokens. A roster changes only when a subject joins, leaves, or is
+ * renamed, which is rare next to the description edits a roleplay makes turn
+ * by turn.
+ *
+ * What it buys is the fact the rule alone cannot supply: the model is told to
+ * record what changed, but it can only recognize a change to something it
+ * knows is on record.
+ *
+ * An empty scene renders a line saying so rather than nothing, because the
+ * ruleset points at this roster unconditionally: a session whose scene is
+ * still empty must read that as an empty record, not as a missing one.
+ * @param entries - the folded scene, in projection order.
+ * @returns the rendered roster.
+ */
+export function renderSceneRoster(entries: readonly SceneEntry[]): string {
+  if (entries.length === 0) return 'Nothing is on record in the scene yet.'
+  const lines: string[] = ['On record in the scene, by id:']
+  let group: string | null = null
+  let names: string[] = []
+  const flush = (): void => {
+    if (group !== null) lines.push(`${group}: ${names.join(', ')}`)
+  }
+  for (const entry of entries) {
+    if (entry.type !== group) {
+      flush()
+      group = entry.type
+      names = []
+    }
+    names.push(`[${entry.id}] ${entry.name}`)
+  }
+  flush()
+  lines.push(
+    'These are the ids `scene_set` updates; `scene_read` gives what each one currently says.',
+  )
+  return lines.join('\n')
+}
+
 const ID_RULE =
   'Each line below begins with that entry\'s id in square brackets. To change a '
   + 'subject already listed, call `scene_set` with THAT EXACT id and the subject\'s '

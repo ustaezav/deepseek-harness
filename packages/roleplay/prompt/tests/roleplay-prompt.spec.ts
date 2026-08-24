@@ -37,6 +37,7 @@ import type {
 } from '@deepseek-ai/dsh-roleplay-character'
 import RoleplaySessionConfigService from '@deepseek-ai/dsh-roleplay-session-config'
 import type { RoleplayConfig } from '@deepseek-ai/dsh-roleplay-session-config'
+import { renderSceneRoster, SceneEntryId } from '@deepseek-ai/dsh-roleplay-scene'
 import * as RoleplayPrompt from '../src/index.ts'
 
 const roots: string[] = []
@@ -241,6 +242,30 @@ async function loreText(bench: Bench, agent: Agent): Promise<string | undefined>
 }
 
 /** Section names of one agent's assembly, in assembled order. */
+/**
+ * The whole standing text a session whose scene is still empty resolves to.
+ *
+ * The roster is appended to every resolved ruleset, so a test about WHICH
+ * ruleset was chosen states the choice and lets this carry the rest.
+ * @param ruleset - the ruleset the session should have resolved to.
+ * @returns the persona section's expected text.
+ */
+function standing(ruleset: string): string {
+  return `${ruleset}\n\n${renderSceneRoster([])}`
+}
+
+/**
+ * Put one subject on a session's scene, the way a `scene_set` call does.
+ * @param session - the session to record into.
+ * @param id - the subject's stable identity.
+ * @param type - the subject's kind.
+ * @param name - the subject's short label.
+ * @param description - the subject's current state.
+ */
+function record(session: Session, id: string, type: string, name: string, description: string): void {
+  session.append('scene/set', { entry: { id: SceneEntryId(id), type, name, description } })
+}
+
 async function sectionNames(bench: Bench, agent: Agent): Promise<string[]> {
   const assembly = await bench.ctx.systemPrompt.assemble({ scope: agent })
   return assembly.sections.map(section => section.name)
@@ -267,7 +292,7 @@ describe('roleplay-prompt', () => {
     // One section, and it is the ruleset: `complete` drops every other
     // section the assembly would have produced.
     expect(await sectionNames(bench, chosen)).toEqual(['deployment:persona'])
-    expect(await personaText(bench, chosen)).toBe(RoleplayPrompt.DEFAULT_ROLEPLAY_RULESET)
+    expect(await personaText(bench, chosen)).toBe(standing(RoleplayPrompt.DEFAULT_ROLEPLAY_RULESET))
     expect(await personaText(bench, other)).toBe('Deployment default persona.')
     expect(await personaText(bench)).toBe('Deployment default persona.')
   })
@@ -315,7 +340,7 @@ describe('roleplay-prompt', () => {
     bench.choose(agent, selection({ characterId: 'mira', rulesetOverride: 'Play it straight.' }))
     await bench.step(agent)
 
-    expect(await personaText(bench, agent)).toBe('Play it straight.')
+    expect(await personaText(bench, agent)).toBe(standing('Play it straight.'))
   })
 
   it('explains the composer marks only where a composition ships them', async () => {
@@ -361,7 +386,7 @@ describe('roleplay-prompt', () => {
     bench.choose(agent, selection({ characterId: 'kai', rulesetOverride: 'Play it straight.' }))
     await bench.step(agent)
 
-    expect(await personaText(bench, agent)).toBe('Play it straight.')
+    expect(await personaText(bench, agent)).toBe(standing('Play it straight.'))
   })
 
   it('keeps the ruleset when a session deselects its card', async () => {
@@ -375,7 +400,7 @@ describe('roleplay-prompt', () => {
 
     // The ruleset is not about which card plays: a session with none selected
     // is still a roleplay session and still gets the roleplay prompt.
-    expect(await personaText(bench, agent)).toBe(RoleplayPrompt.DEFAULT_ROLEPLAY_RULESET)
+    expect(await personaText(bench, agent)).toBe(standing(RoleplayPrompt.DEFAULT_ROLEPLAY_RULESET))
   })
 
   it('keeps the ruleset when the selected card left the library', async () => {
@@ -388,7 +413,46 @@ describe('roleplay-prompt', () => {
     await bench.step(agent)
 
     // The prompt never read the card, so deleting it changes nothing here.
-    expect(await personaText(bench, agent)).toBe(RoleplayPrompt.DEFAULT_ROLEPLAY_RULESET)
+    expect(await personaText(bench, agent)).toBe(standing(RoleplayPrompt.DEFAULT_ROLEPLAY_RULESET))
+  })
+
+  it('carries the scene roster in the standing text, so what is on record is never out of view', async () => {
+    const bench = await host()
+    await bench.ctx.plugin(RoleplayPrompt, promptConfig())
+    const session = bench.session('s1')
+    const agent = bench.agent(session)
+    bench.choose(agent, selection({ characterId: 'mira' }))
+    record(session, 'mira', 'character', 'Mira', 'At the rail.')
+    await bench.step(agent)
+
+    // The ruleset alone tells the model to record what changed; it can only
+    // recognize a change to a subject it knows is on record, and this is the
+    // only channel that says so on every request.
+    const text = await personaText(bench, agent)
+    expect(text).toContain('On record in the scene, by id:')
+    expect(text).toContain('[mira] Mira')
+  })
+
+  it('holds the standing text still for a description edit and moves it for a new subject', async () => {
+    const bench = await host()
+    await bench.ctx.plugin(RoleplayPrompt, promptConfig())
+    const session = bench.session('s1')
+    const agent = bench.agent(session)
+    bench.choose(agent, selection({ characterId: 'mira' }))
+    record(session, 'mira', 'character', 'Mira', 'At the rail.')
+    await bench.step(agent)
+    const before = await personaText(bench, agent)
+
+    // The affordability of standing on every request: a roleplay rewrites
+    // descriptions turn by turn, and a standing text that moved with each one
+    // would invalidate the prompt prefix every time the scene was kept current.
+    record(session, 'mira', 'character', 'Mira', 'Back from the rail, hood up.')
+    await bench.step(agent)
+    expect(await personaText(bench, agent)).toBe(before)
+
+    record(session, 'teo', 'character', 'Teo', 'Coiling rope.')
+    await bench.step(agent)
+    expect(await personaText(bench, agent)).toContain('[teo] Teo')
   })
 
   it('fails loud rather than picking a winner when dsh-persona writes the same section', async () => {

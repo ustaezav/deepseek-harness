@@ -1589,9 +1589,9 @@ export interface Config {
 
 Source: [`packages/guard/repeat-tool-reminder/src/index.ts:28`](../packages/guard/repeat-tool-reminder/src/index.ts)
 
-<a id="deepseek-aidsh-roleplay-memory-extract"></a>
+<a id="deepseek-aidsh-roleplay-character-llm"></a>
 
-## `@deepseek-ai/dsh-roleplay-memory-extract`
+## `@deepseek-ai/dsh-roleplay-character-llm`
 
 Requires: `llm` · `characterLibrary` · `roleplayConfig`
 
@@ -1602,8 +1602,11 @@ export interface Config {
   provider?: string
   /** Explicit auxiliary model id; must be set together with {@link Config.provider}. */
   model?: string
-  /** Auxiliary generation output-token cap. */
-  maxOutputTokens: number
+  /**
+   * Auxiliary generation output-token cap. Omit to send no cap, leaving the
+   * provider's own ceiling as the only limit on how long a proposal may run.
+   */
+  maxOutputTokens?: number
   /** End-to-end auxiliary request deadline in milliseconds. */
   timeoutMs: number
   /** Maximum UTF-8 bytes of replayed conversation; oldest messages are dropped first. */
@@ -1613,7 +1616,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/roleplay/memory-extract/src/index.ts:57`](../packages/roleplay/memory-extract/src/index.ts)
+Source: [`packages/roleplay/character-llm/src/index.ts:59`](../packages/roleplay/character-llm/src/index.ts)
 
 <a id="deepseek-aidsh-roleplay-prompt"></a>
 
@@ -1671,7 +1674,7 @@ export interface Config {
 export type MatchMode = 'word' | 'substring'
 ```
 
-Source: [`packages/roleplay/prompt/src/index.ts:140`](../packages/roleplay/prompt/src/index.ts)
+Source: [`packages/roleplay/prompt/src/index.ts:142`](../packages/roleplay/prompt/src/index.ts)
 
 <a id="deepseek-aidsh-roleplay-scene"></a>
 

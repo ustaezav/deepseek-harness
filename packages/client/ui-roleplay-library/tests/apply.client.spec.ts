@@ -79,10 +79,17 @@ async function bench() {
     },
     connectWorkspace: vi.fn(async () => 's1'),
   }
+  const openingCompose = {
+    compose: vi.fn(async () => ok({
+      characterId: 'mira', greeting: 'A week is a long time.', scene: [],
+      origin: { kind: 'composed', provider: 'deepseek', model: 'deepseek-chat' },
+    })),
+  }
   new RemoteService(ctx)
   ctx.provide('remote.characterLibrary', library)
   ctx.provide('remote.characterCodec', codec)
   ctx.provide('remote.roleplayConfig', roleplayConfig)
+  ctx.provide('remote.characterOpeningCompose', openingCompose)
   ctx.provide('sessions', sessions)
   ctx.provide('workspaces', workspaces)
   type PresetReply = { result: { ok: true; value: { agentPreset: string } } | { ok: false; error: { message: string } } }
@@ -95,7 +102,7 @@ async function bench() {
   ctx.provide('locale', locale)
   return {
     ctx, slots: ctx.get('slots') as SlotRegistry, locale, library, codec, roleplayConfig,
-    sessions, workspaces, selectPreset,
+    sessions, workspaces, selectPreset, openingCompose,
   }
 }
 
@@ -121,7 +128,7 @@ describe('ui-roleplay-library apply', () => {
   it('declares the services it drives, including the Remote namespace', () => {
     expect(inject).toEqual([
       'slots', 'sessions', 'workspaces', 'connection', 'remote', 'remote.characterLibrary',
-      'remote.characterCodec', 'remote.roleplayConfig', 'locale',
+      'remote.characterCodec', 'remote.roleplayConfig', 'remote.characterOpeningCompose', 'locale',
     ])
   })
 
@@ -195,12 +202,15 @@ describe('ui-roleplay-library apply', () => {
     // The Host replaces the whole selection on write, so a click that sent
     // only the card would silently discard the lorebooks, skills, and override
     // a person chose in the panel.
+    // The third argument is asserted rather than omitted: the Remote's argument
+    // list is positional and its arity is exact, so a caller that stops at two
+    // fails at the wire even though it type-checks.
     expect(b.roleplayConfig.set).toHaveBeenCalledWith('s1', {
       characterId: 'mira',
       lorebookIds: ['harbour'],
       rulesetEnabled: true,
       rulesetOverride: 'stay in character',
-    })
+    }, undefined)
   })
 
   it('sends empty selections for a session that has none yet', async () => {
@@ -214,7 +224,7 @@ describe('ui-roleplay-library apply', () => {
       lorebookIds: [],
       rulesetEnabled: true,
       rulesetOverride: null,
-    })
+    }, undefined)
   })
 
   it('connects the workspace the current session belongs to, so play lands beside it', async () => {
@@ -233,7 +243,7 @@ describe('ui-roleplay-library apply', () => {
     b.workspaces.connectWorkspace.mockImplementationOnce(async () => 's9')
     await pinnedFace(b.slots).playCharacter('mira')
     expect(b.workspaces.connectWorkspace).toHaveBeenCalledWith('w9')
-    expect(b.roleplayConfig.set).toHaveBeenCalledWith('s9', expect.anything())
+    expect(b.roleplayConfig.set).toHaveBeenCalledWith('s9', expect.anything(), undefined)
   })
 
   it('composes the roleplay preset, without which the card never reaches a model', async () => {

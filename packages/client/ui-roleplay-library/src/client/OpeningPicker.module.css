@@ -1,0 +1,202 @@
+/* The picker renders inside the shared Modal card (r24, layer-2 fill,
+   shadow-lv3), so this file styles only the body, and the mask, card, and
+   footer geometry stay with the primitive. */
+.dialog {
+  width: min(560px, 100%);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Bordered, not filled. `state-error-secondary` is red-400, a saturated red
+   rather than a tint, and it is the SAME token as `state-error-primary` in the
+   dark palette — error text on an error fill is unreadable in one theme and
+   invisible in the other. The border carries the alarm; the text stays on the
+   surface it is already readable against. */
+.failure {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--dsw-alias-state-error-primary);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* One bordered group with hairline dividers, not a card per option: the
+   options are a single choice, and a card apiece would trip the chrome
+   without separating anything the divider does not. */
+.options {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+}
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+}
+
+.option + .option {
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.option:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* The radio keeps its own ring, but the row is the click target, so the row is
+   what has to show where the keyboard is. */
+.option:has(.radio:focus-visible) {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: -2px;
+}
+
+.selected,
+.selected:hover,
+.compose {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0; /* centers the control on the 22px label line */
+  accent-color: var(--dsw-alias-button-primary-fill);
+}
+
+/* No gap: the 22px and 20px line boxes already leave the pair the ~8px of
+   half-leading it wants, and a declared gap doubles it. */
+.optionBody {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.optionName {
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.quote {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* An unselected option shows one line. The label is what a person chooses
+   between; the whole text only matters for the option about to be played, so
+   only that one is worth the height. */
+.clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+/* Six lines of the 20px quote, after which the option scrolls rather than the
+   dialog growing to fit whatever a card author wrote. */
+.full {
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+/* Continues the selected compose option rather than sitting under a divider:
+   the instruction and the draft belong to the option above them. */
+.compose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 12px 36px; /* 12px row pad + 16px radio + 8px row gap */
+}
+
+.composeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.instruction {
+  flex: 1;
+  min-width: 0;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  /* layer-1 rather than the dialog card's own layer-2: the two rungs differ
+     in the dark palette, so it reads as an inset out of the selected tint.
+     This sheet also scrolls, and an elevated token anywhere in it would put
+     the whole file under the scrollbar rebinding contract. */
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.standing {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  resize: vertical;
+}
+
+.textarea:focus-visible {
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.entryHead {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .option {
+    transition: none;
+  }
+}

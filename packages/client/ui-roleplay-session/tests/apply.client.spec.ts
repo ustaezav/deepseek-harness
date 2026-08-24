@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
+import { CharacterId } from '@deepseek-ai/dsh-roleplay-character'
 import { apply, inject } from '../src/client/index.ts'
 import type { RoleplaySessionInjected } from '../src/client/slots.ts'
 import { RoleplayView } from '../src/client/RoleplayPanel.tsx'
@@ -49,7 +50,9 @@ async function bench() {
   ctx.provide('remote.characterMemoryExtract', memoryExtract)
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
-  return { ctx, slots: ctx.get('slots') as SlotRegistry, locale, library, roleplayConfig, memoryExtract }
+  return {
+    ctx, slots: ctx.get('slots') as SlotRegistry, locale, library, roleplayConfig, memoryExtract,
+  }
 }
 
 /** Declare the host-owned view ring through one root registration. */
@@ -118,7 +121,7 @@ describe('ui-roleplay-session apply', () => {
       lorebookIds: ['harbour'],
       rulesetEnabled: true,
       rulesetOverride: null,
-    })
+    }, undefined)
   })
 
   it('rejects on a carrier failure, so the panel can name what the Host said', async () => {
@@ -153,7 +156,7 @@ describe('ui-roleplay-session apply', () => {
     declare(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const accepted = {
-      characterId: 'mira',
+      characterId: CharacterId('mira'),
       memories: [{ kind: 'promise' as const, title: 'Return the lantern', content: 'Teo promised to bring it back.' }],
       cardEdits: [{ field: 'scenario' as const, after: 'Evening shift at Kelmarrow.' }],
     }

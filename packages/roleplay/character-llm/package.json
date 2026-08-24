@@ -1,6 +1,6 @@
 {
-  "name": "@deepseek-ai/dsh-roleplay-memory-extract",
-  "description": "User-triggered extraction of durable character memories from a roleplay session, and the gated apply path that writes them",
+  "name": "@deepseek-ai/dsh-roleplay-character-llm",
+  "description": "Auxiliary model calls about a character: memory extraction with a gated apply path, and session-opening composition",
   "version": "0.1.0-rc.8",
   "publishConfig": {
     "access": "public"
@@ -8,7 +8,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
-    "directory": "packages/roleplay/memory-extract"
+    "directory": "packages/roleplay/character-llm"
   },
   "type": "module",
   "main": "lib/index.js",
@@ -17,6 +17,10 @@
     ".": {
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
+    },
+    "./opening": {
+      "types": "./lib/types/opening.d.ts",
+      "default": "./lib/types/opening.js"
     },
     "./invariant": {
       "types": "./lib/types/invariant.d.ts",
@@ -50,9 +54,11 @@
   "license": "MIT",
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:^",
+    "@deepseek-ai/dsh-agent-default-model": "workspace:^",
     "@deepseek-ai/dsh-invariants": "workspace:^",
     "@deepseek-ai/dsh-llm": "workspace:^",
     "@deepseek-ai/dsh-roleplay-character": "workspace:^",
+    "@deepseek-ai/dsh-roleplay-scene": "workspace:^",
     "@deepseek-ai/dsh-roleplay-session-config": "workspace:^",
     "@deepseek-ai/dsh-session": "workspace:^",
     "@deepseek-ai/dsh-storage-domain": "workspace:^",
@@ -65,9 +71,11 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:^",
     "@deepseek-ai/dsh-agent": "workspace:^",
+    "@deepseek-ai/dsh-agent-default-model": "workspace:^",
     "@deepseek-ai/dsh-invariants": "workspace:^",
     "@deepseek-ai/dsh-llm": "workspace:^",
     "@deepseek-ai/dsh-roleplay-character": "workspace:^",
+    "@deepseek-ai/dsh-roleplay-scene": "workspace:^",
     "@deepseek-ai/dsh-roleplay-session-config": "workspace:^",
     "@deepseek-ai/dsh-session": "workspace:^",
     "@deepseek-ai/dsh-storage": "workspace:^",

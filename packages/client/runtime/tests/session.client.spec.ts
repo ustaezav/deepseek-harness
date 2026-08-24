@@ -184,6 +184,39 @@ describe('open', () => {
     expect(session.getSnapshot()).toMatchObject({ blank: false, composerPhase: 'active' })
   })
 
+  it('surfaces a session whose turn the host opened without a prompt from here', async () => {
+    // The greeting a roleplay card selection seeds is a whole turn the host
+    // writes before this client sends anything: no accepted prompt, no
+    // running frame. Without the turn/start signal the row stays blank and
+    // the sidebar hides it until a reload re-reads the host summary.
+    const api = new FakeApiClient()
+    const engaged: SessionId[] = []
+    const session = new Session(SID, api, fakeRemote(), {
+      conversation: TEST_CONVERSATION,
+      onEngaged: (instance) => { engaged.push(instance.getSnapshot().sessionId) },
+    })
+    api.onHistory = () => histResponse([
+      ev.turnStart(0, 0), ev.stepStart(1, 0), ev.assistant(2, 0, '你好'),
+      ev.stepEnd(3, 0), ev.turnEnd(4, 0),
+    ])
+    await session.open()
+
+    expect(session.getSnapshot()).toMatchObject({ blank: false, composerPhase: 'active' })
+    expect(engaged).toEqual([SID])
+  })
+
+  it('refuses to re-blank a session whose window already holds a turn', async () => {
+    // The list baseline is read per refresh and a host that has not yet
+    // folded the seeded turn would otherwise re-hide a session the window
+    // proves has run.
+    const { api, session } = makeSession()
+    api.onHistory = () => histResponse([ev.turnStart(0, 0), ev.turnEnd(1, 0)])
+    await session.open()
+
+    session.handleBlank(true)
+    expect(session.getSnapshot().blank).toBe(false)
+  })
+
   it('installs the tail page: cold → loading → open with window and nodes in place', async () => {
     const { api, session } = makeSession()
     const page = plainTurn(10, 3, '问', '答')
@@ -256,6 +289,27 @@ describe('live event path', () => {
     await session.open()
     return { api, session }
   }
+
+  it('surfaces an open blank session when a host-opened turn streams in', async () => {
+    // Playing a card off the screen a person is already looking at: the
+    // session is open and blank, and the seeded greeting arrives as live
+    // events rather than in an installed window.
+    const api = new FakeApiClient()
+    const engaged: SessionId[] = []
+    const session = new Session(SID, api, fakeRemote(), {
+      conversation: TEST_CONVERSATION,
+      onEngaged: (instance) => { engaged.push(instance.getSnapshot().sessionId) },
+    })
+    api.onHistory = () => histResponse([])
+    await session.open()
+    expect(session.getSnapshot().blank).toBe(true)
+
+    session.handleMuxEnvelope('r' as never, { type: 'session/event', sessionId: SID, event: ev.turnStart(0, 0) })
+    await Promise.resolve()
+
+    expect(session.getSnapshot().blank).toBe(false)
+    expect(engaged).toEqual([SID])
+  })
 
   it('drops replayed frames at or below the window tail', async () => {
     const { session } = await opened()

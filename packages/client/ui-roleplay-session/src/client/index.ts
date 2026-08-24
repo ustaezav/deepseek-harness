@@ -20,7 +20,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { CharacterId, LorebookId } from '@deepseek-ai/dsh-roleplay-character/types'
-import type { AcceptedProposal } from '@deepseek-ai/dsh-roleplay-memory-extract/types'
+import type { AcceptedProposal } from '@deepseek-ai/dsh-roleplay-character-llm/types'
 import { RoleplayView } from './RoleplayPanel.tsx'
 import type { RecordOption, RoleplaySelection, RoleplaySessionInjected } from './slots.ts'
 import { en, zh } from './locales.ts'
@@ -97,7 +97,7 @@ export function apply(ctx: ClientContext): void {
           lorebookIds: config.lorebookIds as LorebookId[],
           rulesetEnabled: config.rulesetEnabled,
           rulesetOverride: config.rulesetOverride,
-        }))
+        }, undefined))
       },
       propose: () => unwrap(extract.propose(sessionId)),
       applyMemories: async (acceptedProposal: AcceptedProposal) => {

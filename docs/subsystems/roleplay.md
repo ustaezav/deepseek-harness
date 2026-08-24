@@ -361,7 +361,35 @@ One user-triggered extraction path over the live session and the character libra
 
 Types: [Session](session.md)
 
-Source: [`packages/roleplay/memory-extract/src/index.ts:176`](../../packages/roleplay/memory-extract/src/index.ts)
+Source: [`packages/roleplay/character-llm/src/index.ts:157`](../../packages/roleplay/character-llm/src/index.ts)
+
+<a id="ctxcharacteropeningcompose--characteropeningcomposeservice"></a>
+
+### `ctx.characterOpeningCompose` — `CharacterOpeningComposeService`
+
+One user-triggered composition path over the character library: build an opening, return it, and leave every durable surface as it was.
+
+```ts cordis-catalog
+/**
+ * Compose one opening for a card the person has chosen but not yet recorded.
+ *
+ * The character is a parameter rather than a read of the session's
+ * selection: the whole point is to compose before anything is recorded, so
+ * at this moment the session names no card.
+ * @param session - the live session, resolved from the caller's session id.
+ * @param characterId - the card the opening is for.
+ * @param instruction - what the person asked the opening to be, when they asked for anything.
+ * @returns the composed opening, carrying its character and the route that produced it.
+ * @throws Error when the session already holds a turn, the card is not in the
+ * library, the instruction exceeds its ceiling, no route resolves, or the
+ * model reply does not validate.
+ */
+@Remote('compose') async compose(session: Session, characterId: string, instruction?: string): Promise<SessionOpening>
+```
+
+Types: [Session](session.md)
+
+Source: [`packages/roleplay/character-llm/src/opening.ts:86`](../../packages/roleplay/character-llm/src/opening.ts)
 
 <a id="ctxroleplayconfig--roleplaysessionconfigservice"></a>
 
@@ -385,11 +413,19 @@ The per-session roleplay selection service. It owns the `roleplay/config` append
  * The change takes effect on the session's next request — the persona
  * consumer re-resolves on this event, and the skill layer is read at each
  * step boundary.
+ *
+ * An opening may be supplied for a selection that changes the character. It
+ * replaces the card's `first_mes` and `initialScene` outright rather than
+ * merging with either, and it is consumed here rather than stored: a
+ * selection is standing state and an opening happens once. Supplying one for
+ * a selection that cannot open anything is rejected rather than ignored, so
+ * a greeting a person waited for is never silently discarded.
  * @param session - the live session, resolved from the caller's session id.
  * @param config - the whole replacement selection.
+ * @param opening - the opening to record instead of the card's own, when the person chose one.
  * @returns the selection exactly as recorded.
  */
-@Remote('set') set(session: Session, config: RoleplayConfig): RoleplayConfig
+@Remote('set') set(session: Session, config: RoleplayConfig, opening?: SessionOpening): RoleplayConfig
 
 /**
  * The memory-injection ceilings this deployment configured.

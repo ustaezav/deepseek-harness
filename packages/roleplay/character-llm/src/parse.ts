@@ -5,7 +5,7 @@
  * schema at write.
  *
  * Separate from the service so the whole parse can be tested without a model.
- * @module @deepseek-ai/dsh-roleplay-memory-extract/src/parse
+ * @module @deepseek-ai/dsh-roleplay-character-llm/src/parse
  */
 
 import { z } from 'zod'
