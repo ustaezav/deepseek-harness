@@ -106,7 +106,7 @@ The library also pins cards into `sidebar.sections`, a general standing-section 
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — this section is byte-identical in both language sides of the page. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
 <a id="ctxcharactercodec--characterinterchangeservice"></a>
 
@@ -152,7 +152,7 @@ The SillyTavern interchange service: the browser's import and export verbs over 
 @Remote('exportLorebook') exportLorebook(id: LorebookId): ExportedFile
 ```
 
-Source: [`packages/roleplay/character-sillytavern/src/index.ts:109`](../../packages/roleplay/character-sillytavern/src/index.ts)
+Source: [`packages/roleplay/character-sillytavern/src/index.ts`](../../packages/roleplay/character-sillytavern/src/index.ts)
 
 <a id="ctxcharacterlibrary--characterlibrarystore"></a>
 
@@ -319,7 +319,7 @@ peekLorebook(id: LorebookId): Lorebook | null
 @Remote('deleteLorebook') deleteLorebook(id: LorebookId): Promise<boolean>
 ```
 
-Source: [`packages/roleplay/character/src/index.ts:71`](../../packages/roleplay/character/src/index.ts)
+Source: [`packages/roleplay/character/src/index.ts`](../../packages/roleplay/character/src/index.ts)
 
 <a id="ctxcharactermemoryextract--charactermemoryextractservice"></a>
 
@@ -361,7 +361,7 @@ One user-triggered extraction path over the live session and the character libra
 
 Types: [Session](session.md)
 
-Source: [`packages/roleplay/character-llm/src/index.ts:157`](../../packages/roleplay/character-llm/src/index.ts)
+Source: [`packages/roleplay/character-llm/src/index.ts`](../../packages/roleplay/character-llm/src/index.ts)
 
 <a id="ctxcharacteropeningcompose--characteropeningcomposeservice"></a>
 
@@ -389,7 +389,7 @@ One user-triggered composition path over the character library: build an opening
 
 Types: [Session](session.md)
 
-Source: [`packages/roleplay/character-llm/src/opening.ts:86`](../../packages/roleplay/character-llm/src/opening.ts)
+Source: [`packages/roleplay/character-llm/src/opening.ts`](../../packages/roleplay/character-llm/src/opening.ts)
 
 <a id="ctxroleplayconfig--roleplaysessionconfigservice"></a>
 
@@ -474,5 +474,5 @@ The per-session roleplay selection service. It owns the `roleplay/config` append
 
 Types: [Session](session.md)
 
-Source: [`packages/roleplay/session-config/src/index.ts:221`](../../packages/roleplay/session-config/src/index.ts)
+Source: [`packages/roleplay/session-config/src/index.ts`](../../packages/roleplay/session-config/src/index.ts)
 <!-- END GENERATED cordis-surface -->

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/roleplay.md
-roleplay.md: d2ca8279490404386cd243b5d56b309ffa070ab0
-roleplay.zh.md: 74f56cc66488ba468e869425fd59a4fddbbb56e9
+roleplay.md: 0e01b445e4e33fb2f8c3e1541b55aa510cb41bea
+roleplay.zh.md: b7db2d99893cb80978b5ef42c21ec1c5affd9f6c

@@ -269,10 +269,10 @@ function registerProjection(ctx: Context): void {
   ctx.inject(['sessionProjections'], (projectionCtx) => {
     projectionCtx.sessionProjections.register<'scene', SceneEntry[]>({
       key: 'scene',
-      schema: sceneProjectionSchema,
+      stateSchema: sceneProjectionSchema,
       init: () => [],
       apply: applyEvent,
-      view: state => [...state].sort(compareEntries),
+      wire: { viewSchema: sceneProjectionSchema, view: state => [...state].sort(compareEntries) },
       stateVersion: 0,
     })
   })

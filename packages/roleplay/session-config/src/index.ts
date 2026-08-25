@@ -246,10 +246,10 @@ export class RoleplaySessionConfigService extends TypertRemoteService {
     ctx.inject(['sessionProjections'], (projectionCtx) => {
       projectionCtx.sessionProjections.register<'roleplayConfig', RoleplayConfig | null>({
         key: 'roleplayConfig',
-        schema: roleplayConfigProjectionSchema,
+        stateSchema: roleplayConfigProjectionSchema,
         init: () => null,
         apply: (state, event) => event.type === 'roleplay/config' ? event.data : state,
-        view: state => state,
+        wire: { viewSchema: roleplayConfigProjectionSchema, view: state => state },
         // The version gate is the registry's incompatibility signal: a
         // checkpoint row written under a different field set must fail there,
         // not reach `schema.parse` and throw uncaught. Any required-field
